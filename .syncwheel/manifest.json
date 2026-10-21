@@ -93,7 +93,9 @@
       "target_remote": "origin",
       "target_branch": "dev",
       "integration_branch": "dev-integration",
-      "commits": [],
+      "commits": [
+        "1d1774a02384012fa97181831c10754561819da3"
+      ],
       "state": "published",
       "publication": {
         "enabled": true
