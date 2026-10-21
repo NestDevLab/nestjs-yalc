@@ -24,7 +24,8 @@
     "branch": "dev-integration",
     "stacks": [
       "b9-auth-sqlite-receipt",
-      "issue122-event-manager"
+      "issue122-event-manager",
+      "issue122-api-strategy"
     ],
     "strategy": "cherry-pick"
   },
@@ -62,6 +63,22 @@
       },
       "meta": {
         "purpose": "Issue 122 batch A: EventManager providers and asynchronous completion"
+      }
+    },
+    {
+      "id": "issue122-api-strategy",
+      "branch": "pr/issue122-api-strategy",
+      "base": "origin/dev",
+      "target_remote": "origin",
+      "target_branch": "dev",
+      "integration_branch": "dev-integration",
+      "commits": [],
+      "state": "published",
+      "publication": {
+        "enabled": true
+      },
+      "meta": {
+        "purpose": "Issue 122 batch B: API strategy transport, wrapper and RabbitMQ reliability"
       }
     }
   ],
