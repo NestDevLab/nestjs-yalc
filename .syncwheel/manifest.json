@@ -25,7 +25,8 @@
     "stacks": [
       "b9-auth-sqlite-receipt",
       "issue122-event-manager",
-      "issue122-api-strategy"
+      "issue122-api-strategy",
+      "issue122-capabilities"
     ],
     "strategy": "cherry-pick"
   },
@@ -79,6 +80,22 @@
       },
       "meta": {
         "purpose": "Issue 122 batch B: API strategy transport, wrapper and RabbitMQ reliability"
+      }
+    },
+    {
+      "id": "issue122-capabilities",
+      "branch": "pr/issue122-capabilities",
+      "base": "origin/dev",
+      "target_remote": "origin",
+      "target_branch": "dev",
+      "integration_branch": "dev-integration",
+      "commits": [],
+      "state": "published",
+      "publication": {
+        "enabled": true
+      },
+      "meta": {
+        "purpose": "Issue 122 batch C: explicit repository capabilities and legacy adapter boundary"
       }
     }
   ],
