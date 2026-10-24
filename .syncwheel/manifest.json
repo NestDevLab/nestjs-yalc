@@ -1,5 +1,77 @@
 {
-  "channels": [],
+  "channels": [
+    {
+      "id": "issue122-validation",
+      "branch": "channel/issue122-validation",
+      "lifecycle": "ephemeral",
+      "base": "2aeafcf1b22139e6731ec697460b6e8847498615",
+      "remote": "origin",
+      "composition": [
+        {
+          "stack": "b9-auth-sqlite-receipt",
+          "branch": "pr/b9-auth-sqlite-receipt",
+          "stackBase": "origin/dev",
+          "stackBaseRevision": "2aeafcf1b22139e6731ec697460b6e8847498615",
+          "branchRevision": "0a63c3c356c73e42fc0f40c03fd592cefe9ef725",
+          "commits": [
+            "0a63c3c356c73e42fc0f40c03fd592cefe9ef725"
+          ],
+          "dependsOn": []
+        },
+        {
+          "stack": "issue122-event-manager",
+          "branch": "pr/issue122-event-manager",
+          "stackBase": "origin/dev",
+          "stackBaseRevision": "2aeafcf1b22139e6731ec697460b6e8847498615",
+          "branchRevision": "3992421b8b470e2dc1cb447fb233b0cbc5f395e2",
+          "commits": [
+            "b667d62bf39683a196ed5f4ea87e2ac950fd566a",
+            "3992421b8b470e2dc1cb447fb233b0cbc5f395e2"
+          ],
+          "dependsOn": []
+        },
+        {
+          "stack": "issue122-api-strategy",
+          "branch": "pr/issue122-api-strategy",
+          "stackBase": "origin/dev",
+          "stackBaseRevision": "2aeafcf1b22139e6731ec697460b6e8847498615",
+          "branchRevision": "3d5bfc8e3428d538c30e13c7d30049c25f4690c4",
+          "commits": [
+            "89a6a616f70276c04bcb9dea79ef02b9d35cccfb",
+            "3d5bfc8e3428d538c30e13c7d30049c25f4690c4"
+          ],
+          "dependsOn": []
+        },
+        {
+          "stack": "issue122-capabilities",
+          "branch": "pr/issue122-capabilities",
+          "stackBase": "origin/dev",
+          "stackBaseRevision": "2aeafcf1b22139e6731ec697460b6e8847498615",
+          "branchRevision": "1d1774a02384012fa97181831c10754561819da3",
+          "commits": [
+            "1d1774a02384012fa97181831c10754561819da3"
+          ],
+          "dependsOn": []
+        },
+        {
+          "stack": "issue122-graphql",
+          "branch": "pr/issue122-graphql",
+          "stackBase": "origin/dev",
+          "stackBaseRevision": "2aeafcf1b22139e6731ec697460b6e8847498615",
+          "branchRevision": "fba674cb267421933eb4c0c61b4b40ec481c0cf2",
+          "commits": [
+            "fba674cb267421933eb4c0c61b4b40ec481c0cf2"
+          ],
+          "dependsOn": []
+        }
+      ],
+      "baseRevision": "2aeafcf1b22139e6731ec697460b6e8847498615",
+      "expiry": {
+        "createdAt": "2026-10-17T14:47:49+02:00",
+        "expiresAt": "2026-10-25T23:59:59Z"
+      }
+    }
+  ],
   "coordination": {
     "mode": "active-active",
     "id": "mgt0458-health",
@@ -128,5 +200,5 @@
   ],
   "syncwheel_tracking": "git-tracked",
   "syncwheel_worktree_root": "var/syncwheel",
-  "version": 2
+  "version": 3
 }
