@@ -66,3 +66,37 @@ jobs:
 
       - name: Build
         uses: ./.github/actions/build
+
+  bullmq-redis:
+    name: BullMQ Redis recovery (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 24]
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --prefer-offline --no-audit
+
+      - name: Build and verify public package manifests
+        run: |
+          git rev-parse HEAD
+          npm run docs:packages:check
+          npm run build
+          npm pack --dry-run ./var/dist/bullmq
+
+      - name: Verify the Redis contract
+        run: npm run test:bullmq:redis

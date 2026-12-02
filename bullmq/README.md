@@ -1,0 +1,140 @@
+# BullMQ job queues
+
+Install `@nestjs-yalc/bullmq` explicitly in a NestJS 11 application running
+Node.js 20 or later. The aggregate `@nestjs-yalc/framework` package can be
+installed independently. Import `YalcBullMqModule` only in processes that
+enqueue jobs, read outcomes, or run a worker.
+
+## NestJS example
+
+A producer-only process imports the same module configuration without
+`worker`. Keep the queue name, prefix, and Redis address consistent between
+producer and worker. Import one registration per consumer module to give
+the `YalcBullMqQueue` injection token a single meaning in that module.
+
+```ts
+import { Injectable, Module } from "@nestjs/common";
+import {
+  BullMqPermanentError,
+  YalcBullMqModule,
+  YalcBullMqQueue,
+  type BullMqDelivery,
+  type BullMqHandler,
+} from "@nestjs-yalc/bullmq";
+
+type Preview = { title: string };
+
+@Injectable()
+class PreviewHandler implements BullMqHandler<Preview, string> {
+  async run({ data }: BullMqDelivery<Preview>): Promise<string> {
+    if (!data.title.trim()) {
+      throw new BullMqPermanentError("A title is required");
+    }
+    return data.title.trim().toUpperCase();
+  }
+}
+
+@Injectable()
+class PreviewRequests {
+  constructor(private readonly jobs: YalcBullMqQueue<Preview, string>) {}
+
+  submit(requestId: string, title: string) {
+    return this.jobs.enqueue(`preview-${requestId}`, "render", { title });
+  }
+
+  status(requestId: string) {
+    return this.jobs.getOutcome(`preview-${requestId}`);
+  }
+}
+
+@Module({
+  imports: [
+    YalcBullMqModule.register<Preview, string>({
+      queue: "previews",
+      connection: { host: "127.0.0.1", port: 6379 },
+      attempts: 3,
+      backoff: { type: "exponential", delay: 1_000 },
+      worker: {
+        handler: { provide: PreviewHandler, useClass: PreviewHandler },
+        options: { concurrency: 2 },
+      },
+    }),
+  ],
+  providers: [PreviewRequests],
+})
+export class PreviewModule {}
+```
+
+The handler is a Nest provider and can inject dependencies from modules
+listed in `register({ imports: [...] })`. Each queue has one handler. The
+job name labels the BullMQ job. Use a typed payload to dispatch variants
+inside that handler if required.
+
+## Delivery and recovery
+
+- **Acceptance.** `enqueue(id, name, data)` returns `{ id }` when Redis
+  acknowledges submission. The receipt can refer to an existing job with
+  the same queue and ID. IDs use letters, digits, dashes, or underscores
+  and cannot be all digits. A duplicate leaves the original payload intact.
+  Use the same ID only for the same intent. A producer command has a
+  default 5-second timeout, configurable via `commandTimeoutMs`. The client
+  rejects disconnected commands and disables automatic resending of
+  unanswered commands. `BullMqEnqueueUnconfirmedError` means acceptance
+  could not be established. Retry with the same ID after reconnecting.
+- **Execution.** Returning a JSON-serializable value completes the job.
+  Throw an ordinary `Error` for a retryable failure and
+  `BullMqPermanentError` to skip remaining attempts. The worker starts at
+  Nest application bootstrap. Redis reconnects automatically. If a
+  worker stops renewing its lock, BullMQ can redeliver the job, subject to
+  the stalled limit. Handlers should make effects idempotent by recording
+  the stable ID atomically with the effect or using the destination's
+  idempotency mechanism. If the destination cannot confirm a write,
+  reconcile its outcome before trying the write again.
+- **Inspection.** `getOutcome(id)` reads the current Redis state and
+  attempt counters, with a result for a completed job and a reason for a
+  failed job. Poll for terminal state if a transition races the read.
+  An absent or evicted job returns `null`. Redis errors surface to the
+  caller. Keep sensitive data out of payloads, result values and failure
+  messages.
+- **Retention.** Completed jobs default to one hour or 1,000 jobs, failed
+  jobs to one day or 5,000 jobs. Supply `retention.completed` and
+  `retention.failed` to change those bounds. BullMQ evaluates removal
+  when jobs finish. Once removed, the same ID can be enqueued again. Use
+  a durable application store if the deduplication window must outlast
+  Redis retention. Persist an enqueue intent transactionally with
+  business data when the two need to survive an interrupted handoff.
+- **Shutdown and Redis.** Enable Nest shutdown hooks for process signals.
+  Closing the app waits for current work before closing worker and
+  producer connections. An external process deadline may interrupt this
+  wait and allow stalled recovery. Use Redis persistence with a durability
+  policy appropriate to the application, typically AOF, and
+  `maxmemory-policy noeviction`. A Redis receipt reflects its configured
+  persistence policy and does not establish handler completion.
+
+With an OpenTelemetry meter provider installed, worker telemetry includes
+`yalc_bullmq_job_age_ms` measured on each start from enqueue time,
+`yalc_bullmq_attempt_duration_ms`, and
+`yalc_bullmq_attempt_outcomes_total` with `completed`, `failed` and
+`stalled` events. Failed events include retryable attempts. Metrics are
+labelled by queue and omit IDs and payloads.
+
+## Redis integration proof
+
+From the repository root with Node.js 20 or later, npm, and Docker:
+
+```sh
+npm ci
+npm run build
+npm run test:bullmq:redis
+npm run pack:dry-run
+```
+
+The suite starts a disposable Redis 7.4 container bound to a dynamic
+loopback port, using its own storage with AOF and `appendfsync always`.
+It verifies an acknowledged duplicate, an accepted command with a lost
+reply, retry and permanent failure, retention, outage recovery and
+restart on the same storage, stalled takeover after a killed worker,
+and graceful shutdown. The stalled case records a synthetic effect once
+by stable ID and observes two deliveries. The suite removes its
+container and anonymous volume on completion. Set
+`BULLMQ_TEST_REDIS_IMAGE` to qualify another Redis image.

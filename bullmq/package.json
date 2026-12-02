@@ -1,0 +1,26 @@
+{
+  "name": "@nestjs-yalc/bullmq",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Opt-in BullMQ job queues for NestJS",
+  "license": "MIT",
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "exports": {
+    ".": "./dist/src/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@opentelemetry/api": "^1.9.0",
+    "bullmq": "^5.81.6",
+    "tslib": "^2.8.1"
+  },
+  "peerDependencies": {
+    "@nestjs/common": "^11.1.19"
+  }
+}
