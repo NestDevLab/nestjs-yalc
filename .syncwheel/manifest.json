@@ -5,6 +5,7 @@
       "branch": "channel/issue122-validation",
       "lifecycle": "ephemeral",
       "base": "2aeafcf1b22139e6731ec697460b6e8847498615",
+      "baseRevision": "2aeafcf1b22139e6731ec697460b6e8847498615",
       "remote": "origin",
       "composition": [
         {
@@ -65,7 +66,6 @@
           "dependsOn": []
         }
       ],
-      "baseRevision": "2aeafcf1b22139e6731ec697460b6e8847498615",
       "expiry": {
         "createdAt": "2026-10-17T14:47:49+02:00",
         "expiresAt": "2026-10-25T23:59:59Z"
@@ -99,9 +99,11 @@
       "issue122-event-manager",
       "issue122-api-strategy",
       "issue122-capabilities",
-      "issue122-graphql"
+      "issue122-graphql",
+      "bullmq-jobs"
     ],
-    "strategy": "cherry-pick"
+    "strategy": "cherry-pick",
+    "derived_paths": []
   },
   "repository_mode": "delivery",
   "stacks": [
@@ -195,6 +197,22 @@
       },
       "meta": {
         "purpose": "Issue 122 batch D: GraphQL input compatibility and per-layer error expectations"
+      }
+    },
+    {
+      "id": "bullmq-jobs",
+      "branch": "pr/bullmq-jobs",
+      "base": "origin/dev",
+      "target_remote": "origin",
+      "target_branch": "dev",
+      "integration_branch": "dev-integration",
+      "commits": [],
+      "state": "published",
+      "publication": {
+        "enabled": true
+      },
+      "meta": {
+        "purpose": "Add opt-in BullMQ job queues"
       }
     }
   ],
