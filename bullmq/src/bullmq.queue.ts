@@ -171,10 +171,15 @@ export class YalcBullMqQueue<Data, Result>
     try {
       await this.worker?.close();
     } finally {
-      // The fail-fast producer cannot send QUIT while Redis is offline.
-      // End reconnection before BullMQ releases its connection listeners.
-      await this.queue.disconnect();
-      await this.queue.close();
+      const client = await this.queue.client;
+      try {
+        if (client.status === 'ready') await this.queue.close();
+      } catch (error) {
+        if (client.status === 'ready') throw error;
+      } finally {
+        // Stop an offline producer without awaiting an event from its socket.
+        client.disconnect();
+      }
     }
   }
 
