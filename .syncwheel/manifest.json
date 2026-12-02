@@ -1,88 +1,16 @@
 {
-  "channels": [
-    {
-      "id": "issue122-validation",
-      "branch": "channel/issue122-validation",
-      "lifecycle": "ephemeral",
-      "base": "2aeafcf1b22139e6731ec697460b6e8847498615",
-      "baseRevision": "2aeafcf1b22139e6731ec697460b6e8847498615",
-      "remote": "origin",
-      "composition": [
-        {
-          "stack": "b9-auth-sqlite-receipt",
-          "branch": "pr/b9-auth-sqlite-receipt",
-          "stackBase": "origin/dev",
-          "stackBaseRevision": "2aeafcf1b22139e6731ec697460b6e8847498615",
-          "branchRevision": "0a63c3c356c73e42fc0f40c03fd592cefe9ef725",
-          "commits": [
-            "0a63c3c356c73e42fc0f40c03fd592cefe9ef725"
-          ],
-          "dependsOn": []
-        },
-        {
-          "stack": "issue122-event-manager",
-          "branch": "pr/issue122-event-manager",
-          "stackBase": "origin/dev",
-          "stackBaseRevision": "2aeafcf1b22139e6731ec697460b6e8847498615",
-          "branchRevision": "3992421b8b470e2dc1cb447fb233b0cbc5f395e2",
-          "commits": [
-            "b667d62bf39683a196ed5f4ea87e2ac950fd566a",
-            "3992421b8b470e2dc1cb447fb233b0cbc5f395e2"
-          ],
-          "dependsOn": []
-        },
-        {
-          "stack": "issue122-api-strategy",
-          "branch": "pr/issue122-api-strategy",
-          "stackBase": "origin/dev",
-          "stackBaseRevision": "2aeafcf1b22139e6731ec697460b6e8847498615",
-          "branchRevision": "3d5bfc8e3428d538c30e13c7d30049c25f4690c4",
-          "commits": [
-            "89a6a616f70276c04bcb9dea79ef02b9d35cccfb",
-            "3d5bfc8e3428d538c30e13c7d30049c25f4690c4"
-          ],
-          "dependsOn": []
-        },
-        {
-          "stack": "issue122-capabilities",
-          "branch": "pr/issue122-capabilities",
-          "stackBase": "origin/dev",
-          "stackBaseRevision": "2aeafcf1b22139e6731ec697460b6e8847498615",
-          "branchRevision": "1d1774a02384012fa97181831c10754561819da3",
-          "commits": [
-            "1d1774a02384012fa97181831c10754561819da3"
-          ],
-          "dependsOn": []
-        },
-        {
-          "stack": "issue122-graphql",
-          "branch": "pr/issue122-graphql",
-          "stackBase": "origin/dev",
-          "stackBaseRevision": "2aeafcf1b22139e6731ec697460b6e8847498615",
-          "branchRevision": "fba674cb267421933eb4c0c61b4b40ec481c0cf2",
-          "commits": [
-            "fba674cb267421933eb4c0c61b4b40ec481c0cf2"
-          ],
-          "dependsOn": []
-        }
-      ],
-      "expiry": {
-        "createdAt": "2026-10-17T14:47:49+02:00",
-        "expiresAt": "2026-10-25T23:59:59Z"
-      }
-    }
-  ],
+  "channels": [],
   "coordination": {
-    "mode": "active-active",
-    "id": "mgt0458-health",
-    "remote": "origin",
-    "state_branch": "syncwheel/state/mgt0458-health",
+    "claims": "advisory",
     "gc": {
-      "worktree_grace_days": 7,
+      "backup_keep": 2,
       "backup_retention_days": 30,
-      "backup_keep": 2
+      "worktree_grace_days": 7
     },
-    "claims": "advisory"
+    "id": "mgt0458-health",
+    "mode": "active-active",
+    "remote": "origin",
+    "state_branch": "syncwheel/state/mgt0458-health"
   },
   "defaults": {
     "base_branch": "dev",
@@ -94,16 +22,15 @@
   "integration": {
     "base": "origin/dev",
     "branch": "dev-integration",
+    "derived_paths": [],
     "stacks": [
       "b9-auth-sqlite-receipt",
       "issue122-event-manager",
       "issue122-api-strategy",
       "issue122-capabilities",
-      "issue122-graphql",
-      "bullmq-jobs"
+      "issue122-graphql"
     ],
-    "strategy": "cherry-pick",
-    "derived_paths": []
+    "strategy": "cherry-pick"
   },
   "repository_mode": "delivery",
   "stacks": [
@@ -126,99 +53,78 @@
       "target_remote": "origin"
     },
     {
-      "id": "issue122-event-manager",
-      "branch": "pr/issue122-event-manager",
       "base": "origin/dev",
-      "target_remote": "origin",
-      "target_branch": "dev",
-      "integration_branch": "dev-integration",
+      "branch": "pr/issue122-event-manager",
       "commits": [
         "b667d62bf39683a196ed5f4ea87e2ac950fd566a",
         "3992421b8b470e2dc1cb447fb233b0cbc5f395e2"
       ],
-      "state": "published",
+      "id": "issue122-event-manager",
+      "integration_branch": "dev-integration",
+      "meta": {
+        "purpose": "Issue 122 batch A: EventManager providers and asynchronous completion"
+      },
       "publication": {
         "enabled": true
       },
-      "meta": {
-        "purpose": "Issue 122 batch A: EventManager providers and asynchronous completion"
-      }
+      "state": "published",
+      "target_branch": "dev",
+      "target_remote": "origin"
     },
     {
-      "id": "issue122-api-strategy",
-      "branch": "pr/issue122-api-strategy",
       "base": "origin/dev",
-      "target_remote": "origin",
-      "target_branch": "dev",
-      "integration_branch": "dev-integration",
+      "branch": "pr/issue122-api-strategy",
       "commits": [
         "89a6a616f70276c04bcb9dea79ef02b9d35cccfb",
         "3d5bfc8e3428d538c30e13c7d30049c25f4690c4"
       ],
-      "state": "published",
+      "id": "issue122-api-strategy",
+      "integration_branch": "dev-integration",
+      "meta": {
+        "purpose": "Issue 122 batch B: API strategy transport, wrapper and RabbitMQ reliability"
+      },
       "publication": {
         "enabled": true
       },
-      "meta": {
-        "purpose": "Issue 122 batch B: API strategy transport, wrapper and RabbitMQ reliability"
-      }
+      "state": "published",
+      "target_branch": "dev",
+      "target_remote": "origin"
     },
     {
-      "id": "issue122-capabilities",
-      "branch": "pr/issue122-capabilities",
       "base": "origin/dev",
-      "target_remote": "origin",
-      "target_branch": "dev",
-      "integration_branch": "dev-integration",
+      "branch": "pr/issue122-capabilities",
       "commits": [
         "1d1774a02384012fa97181831c10754561819da3"
       ],
-      "state": "published",
+      "id": "issue122-capabilities",
+      "integration_branch": "dev-integration",
+      "meta": {
+        "purpose": "Issue 122 batch C: explicit repository capabilities and legacy adapter boundary"
+      },
       "publication": {
         "enabled": true
       },
-      "meta": {
-        "purpose": "Issue 122 batch C: explicit repository capabilities and legacy adapter boundary"
-      }
+      "state": "published",
+      "target_branch": "dev",
+      "target_remote": "origin"
     },
     {
-      "id": "issue122-graphql",
-      "branch": "pr/issue122-graphql",
       "base": "origin/dev",
-      "target_remote": "origin",
-      "target_branch": "dev",
-      "integration_branch": "dev-integration",
+      "branch": "pr/issue122-graphql",
       "commits": [
         "fba674cb267421933eb4c0c61b4b40ec481c0cf2"
       ],
-      "state": "published",
-      "publication": {
-        "enabled": true
-      },
+      "id": "issue122-graphql",
+      "integration_branch": "dev-integration",
       "meta": {
         "purpose": "Issue 122 batch D: GraphQL input compatibility and per-layer error expectations"
-      }
-    },
-    {
-      "id": "bullmq-jobs",
-      "branch": "pr/bullmq-jobs",
-      "base": "82d34e2ac1681622d96c8650d7534c3c60224a46",
-      "target_remote": "origin",
-      "target_branch": "dev",
-      "integration_branch": "dev-integration",
-      "commits": [
-        "615fa57e56ff3b4d64cb395741c7b166285e82a1",
-        "aae8e2af9b426fcbb1bed7a92bdd584ffe639688",
-        "8b9349ce06975825f8c506072d720216dc2e3879",
-        "afecdb6797201c4db2dc72b427f0e6b300b5921a"
-      ],
-      "state": "published",
+      },
       "publication": {
         "enabled": true
       },
-      "meta": {
-        "purpose": "Add opt-in BullMQ job queues"
-      }
+      "state": "published",
+      "target_branch": "dev",
+      "target_remote": "origin"
     }
   ],
   "syncwheel_tracking": "git-tracked",
