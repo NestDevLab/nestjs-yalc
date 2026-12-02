@@ -171,15 +171,19 @@ export class YalcBullMqQueue<Data, Result>
     try {
       await this.worker?.close();
     } finally {
-      const client = await this.queue.client;
-      try {
-        if (client.status === 'ready') await this.queue.close();
-      } catch (error) {
-        if (client.status === 'ready') throw error;
-      } finally {
-        // Stop an offline producer without awaiting an event from its socket.
-        client.disconnect();
-      }
+      await this.closeProducer();
+    }
+  }
+
+  private async closeProducer() {
+    const client = await this.queue.client;
+    try {
+      if (client.status === 'ready') await this.queue.close();
+    } catch (error) {
+      if (client.status === 'ready') throw error;
+    } finally {
+      // Stop an offline producer without awaiting an event from its socket.
+      client.disconnect();
     }
   }
 
