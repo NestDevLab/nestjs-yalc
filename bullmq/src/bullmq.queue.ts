@@ -52,6 +52,9 @@ export class YalcBullMqQueue<Data, Result>
       options.queue,
       {
         prefix: options.prefix,
+        // Avoid a startup INFO command with an offline queue disabled. A
+        // producer started during an outage can recover on the same connection.
+        skipVersionCheck: true,
         skipWaitingForReady: true,
         connection: {
           ...options.connection,
