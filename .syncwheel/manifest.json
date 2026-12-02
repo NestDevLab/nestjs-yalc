@@ -207,7 +207,10 @@
       "target_branch": "dev",
       "integration_branch": "dev-integration",
       "commits": [
-        "615fa57e56ff3b4d64cb395741c7b166285e82a1"
+        "615fa57e56ff3b4d64cb395741c7b166285e82a1",
+        "aae8e2af9b426fcbb1bed7a92bdd584ffe639688",
+        "8b9349ce06975825f8c506072d720216dc2e3879",
+        "afecdb6797201c4db2dc72b427f0e6b300b5921a"
       ],
       "state": "published",
       "publication": {
