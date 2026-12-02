@@ -267,6 +267,8 @@ test('Redis outage rejects enqueue and the AOF volume survives stop/start', asyn
     coldStart.enqueue('outage-job', 'demo', {}),
     BullMqEnqueueUnconfirmedError,
   );
+  const closingWhileOffline = await createQueue(queueName(), connection);
+  await closingWhileOffline.app.close();
   await docker('start', container);
   await redisReady();
   // Docker may assign a new host port when restarting a dynamic bind. The
@@ -301,10 +303,10 @@ async function startWorker(t, queue) {
       child.kill('SIGKILL');
     await exit;
   });
-  assert.deepEqual(
-    await once(child, 'message', { signal: AbortSignal.timeout(10_000) }),
-    ['ready'],
-  );
+  const [message] = await once(child, 'message', {
+    signal: AbortSignal.timeout(10_000),
+  });
+  assert.equal(message, 'ready');
   return { child, exit };
 }
 
@@ -316,7 +318,8 @@ test('a SIGKILL after the effect causes stalled redelivery without a second effe
     signal: AbortSignal.timeout(10_000),
   });
   await eventually(() => jobs.enqueue(jobId, 'demo', {}));
-  assert.deepEqual(await effect, ['effect-applied']);
+  const [message] = await effect;
+  assert.equal(message, 'effect-applied');
   first.child.kill('SIGKILL');
   assert.deepEqual(await first.exit, [null, 'SIGKILL']);
 

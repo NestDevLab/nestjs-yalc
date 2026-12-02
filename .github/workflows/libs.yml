@@ -88,6 +88,10 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
 
+      - name: Use npm 11 with Node 20
+        if: ${{ matrix.node == 20 }}
+        run: npm install --global npm@11.12.1
+
       - name: Install dependencies
         run: npm ci --prefer-offline --no-audit
 
