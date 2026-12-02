@@ -1,6 +1,6 @@
-import { Module, type DynamicModule } from "@nestjs/common";
-import { YalcBullMqQueue } from "./bullmq.queue.js";
-import type { BullMqHandler, BullMqModuleOptions } from "./bullmq.types.js";
+import { Module, type DynamicModule } from '@nestjs/common';
+import { YalcBullMqQueue } from './bullmq.queue.js';
+import type { BullMqHandler, BullMqModuleOptions } from './bullmq.types.js';
 
 @Module({})
 export class YalcBullMqModule {

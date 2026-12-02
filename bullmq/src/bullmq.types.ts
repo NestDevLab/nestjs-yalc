@@ -1,5 +1,5 @@
-import type { ModuleMetadata, Provider } from "@nestjs/common";
-import type { Job, JobsOptions, RedisOptions, WorkerOptions } from "bullmq";
+import type { ModuleMetadata, Provider } from '@nestjs/common';
+import type { Job, JobsOptions, RedisOptions, WorkerOptions } from 'bullmq';
 
 export interface BullMqDelivery<Data> {
   readonly id: string;
@@ -15,12 +15,12 @@ export interface BullMqQueueOptions {
   queue: string;
   connection: Pick<
     RedisOptions,
-    "host" | "port" | "username" | "password" | "db" | "tls"
+    'host' | 'port' | 'username' | 'password' | 'db' | 'tls'
   >;
   prefix?: string;
   commandTimeoutMs?: number;
   attempts?: number;
-  backoff?: JobsOptions["backoff"];
+  backoff?: JobsOptions['backoff'];
   retention?: {
     completed: { age: number; count: number };
     failed: { age: number; count: number };
@@ -28,7 +28,7 @@ export interface BullMqQueueOptions {
 }
 
 export interface BullMqModuleOptions<Data, Result> extends BullMqQueueOptions {
-  imports?: ModuleMetadata["imports"];
+  imports?: ModuleMetadata['imports'];
   worker?: {
     handler: Extract<
       Provider<BullMqHandler<Data, Result>>,
@@ -36,7 +36,7 @@ export interface BullMqModuleOptions<Data, Result> extends BullMqQueueOptions {
     >;
     options?: Pick<
       WorkerOptions,
-      "concurrency" | "lockDuration" | "stalledInterval" | "maxStalledCount"
+      'concurrency' | 'lockDuration' | 'stalledInterval' | 'maxStalledCount'
     >;
   };
 }
@@ -47,7 +47,7 @@ export interface BullMqEnqueueReceipt {
 
 export interface BullMqJobOutcome<Result> {
   readonly id: string;
-  readonly state: Awaited<ReturnType<Job["getState"]>>;
+  readonly state: Awaited<ReturnType<Job['getState']>>;
   readonly attemptsStarted: number;
   readonly attemptsMade: number;
   readonly result?: Result | null;

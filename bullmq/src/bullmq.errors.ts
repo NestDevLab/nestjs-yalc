@@ -4,10 +4,10 @@ export class BullMqEnqueueUnconfirmedError extends Error {
     cause: unknown,
   ) {
     super(`Redis did not confirm enqueue of job ${jobId}`, { cause });
-    this.name = "BullMqEnqueueUnconfirmedError";
+    this.name = 'BullMqEnqueueUnconfirmedError';
   }
 }
 
 export class BullMqPermanentError extends Error {
-  override readonly name = "BullMqPermanentError";
+  override readonly name = 'BullMqPermanentError';
 }

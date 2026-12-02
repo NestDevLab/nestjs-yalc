@@ -1,10 +1,10 @@
-import "reflect-metadata";
-import { Module } from "@nestjs/common";
-import { NestFactory } from "@nestjs/core";
+import 'reflect-metadata';
+import { Module } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
 import {
   YalcBullMqModule,
   YalcBullMqQueue,
-} from "../../var/dist/bullmq/src/index.js";
+} from '../../var/dist/bullmq/src/index.js';
 
 export async function createQueue(queue, connection, worker, options = {}) {
   class AppModule {}

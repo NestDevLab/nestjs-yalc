@@ -2,28 +2,28 @@ import {
   Logger,
   type OnApplicationBootstrap,
   type OnModuleDestroy,
-} from "@nestjs/common";
-import { metrics } from "@opentelemetry/api";
-import { Queue, UnrecoverableError, Worker, type WorkerOptions } from "bullmq";
+} from '@nestjs/common';
+import { metrics } from '@opentelemetry/api';
+import { Queue, UnrecoverableError, Worker, type WorkerOptions } from 'bullmq';
 import {
   BullMqEnqueueUnconfirmedError,
   BullMqPermanentError,
-} from "./bullmq.errors.js";
+} from './bullmq.errors.js';
 import type {
   BullMqEnqueueReceipt,
   BullMqHandler,
   BullMqJobOutcome,
   BullMqQueueOptions,
-} from "./bullmq.types.js";
+} from './bullmq.types.js';
 
-const meter = metrics.getMeter("@nestjs-yalc/bullmq");
-const queueAge = meter.createHistogram("yalc_bullmq_job_age_ms", {
-  unit: "ms",
+const meter = metrics.getMeter('@nestjs-yalc/bullmq');
+const queueAge = meter.createHistogram('yalc_bullmq_job_age_ms', {
+  unit: 'ms',
 });
-const duration = meter.createHistogram("yalc_bullmq_attempt_duration_ms", {
-  unit: "ms",
+const duration = meter.createHistogram('yalc_bullmq_attempt_duration_ms', {
+  unit: 'ms',
 });
-const outcomes = meter.createCounter("yalc_bullmq_attempt_outcomes_total");
+const outcomes = meter.createCounter('yalc_bullmq_attempt_outcomes_total');
 
 export class YalcBullMqQueue<Data, Result>
   implements OnApplicationBootstrap, OnModuleDestroy
@@ -37,15 +37,15 @@ export class YalcBullMqQueue<Data, Result>
     handler?: BullMqHandler<Data, Result>,
     workerOptions?: Pick<
       WorkerOptions,
-      "concurrency" | "lockDuration" | "stalledInterval" | "maxStalledCount"
+      'concurrency' | 'lockDuration' | 'stalledInterval' | 'maxStalledCount'
     >,
   ) {
     const { attempts = 3, commandTimeoutMs = 5_000 } = options;
     if (!Number.isSafeInteger(attempts) || attempts < 1) {
-      throw new RangeError("attempts must be a positive integer");
+      throw new RangeError('attempts must be a positive integer');
     }
     if (!Number.isSafeInteger(commandTimeoutMs) || commandTimeoutMs < 1) {
-      throw new RangeError("commandTimeoutMs must be a positive integer");
+      throw new RangeError('commandTimeoutMs must be a positive integer');
     }
 
     this.queue = new Queue<Data, Result, string, Data, Result, string>(
@@ -65,7 +65,7 @@ export class YalcBullMqQueue<Data, Result>
         },
         defaultJobOptions: {
           attempts,
-          backoff: options.backoff ?? { type: "exponential", delay: 1_000 },
+          backoff: options.backoff ?? { type: 'exponential', delay: 1_000 },
           removeOnComplete: options.retention?.completed ?? {
             age: 3_600,
             count: 1_000,
@@ -77,8 +77,8 @@ export class YalcBullMqQueue<Data, Result>
         },
       },
     );
-    this.queue.on("error", (error) =>
-      this.logConnectionError("producer", error),
+    this.queue.on('error', (error) =>
+      this.logConnectionError('producer', error),
     );
 
     if (handler) {
@@ -100,7 +100,7 @@ export class YalcBullMqQueue<Data, Result>
             }
             throw error instanceof Error
               ? error
-              : new Error("Job handler failed");
+              : new Error('Job handler failed');
           } finally {
             duration.record(performance.now() - startedAt, attributes);
           }
@@ -112,24 +112,24 @@ export class YalcBullMqQueue<Data, Result>
           connection: { ...options.connection, maxRetriesPerRequest: null },
         },
       );
-      this.worker.on("error", (error) =>
-        this.logConnectionError("worker", error),
+      this.worker.on('error', (error) =>
+        this.logConnectionError('worker', error),
       );
-      this.worker.on("completed", () =>
-        outcomes.add(1, { ...attributes, outcome: "completed" }),
+      this.worker.on('completed', () =>
+        outcomes.add(1, { ...attributes, outcome: 'completed' }),
       );
-      this.worker.on("failed", () =>
-        outcomes.add(1, { ...attributes, outcome: "failed" }),
+      this.worker.on('failed', () =>
+        outcomes.add(1, { ...attributes, outcome: 'failed' }),
       );
-      this.worker.on("stalled", () =>
-        outcomes.add(1, { ...attributes, outcome: "stalled" }),
+      this.worker.on('stalled', () =>
+        outcomes.add(1, { ...attributes, outcome: 'stalled' }),
       );
     }
   }
 
   onApplicationBootstrap() {
     void this.worker?.run().catch((error: unknown) => {
-      this.logConnectionError("worker", error);
+      this.logConnectionError('worker', error);
     });
   }
 
@@ -140,7 +140,7 @@ export class YalcBullMqQueue<Data, Result>
   ): Promise<BullMqEnqueueReceipt> {
     if (!/^[a-zA-Z0-9_-]+$/.test(id) || /^\d+$/.test(id)) {
       throw new TypeError(
-        "Job ID must be alphanumeric, dash or underscore, and nonnumeric",
+        'Job ID must be alphanumeric, dash or underscore, and nonnumeric',
       );
     }
 
@@ -154,7 +154,7 @@ export class YalcBullMqQueue<Data, Result>
 
   async getOutcome(id: string): Promise<BullMqJobOutcome<Result> | null> {
     const state = await this.queue.getJobState(id);
-    if (state === "unknown") return null;
+    if (state === 'unknown') return null;
     const job = await this.queue.getJob(id);
     if (!job) return null;
     return {
@@ -162,8 +162,8 @@ export class YalcBullMqQueue<Data, Result>
       state,
       attemptsStarted: job.attemptsStarted,
       attemptsMade: job.attemptsMade,
-      ...(state === "completed" ? { result: job.returnvalue } : {}),
-      ...(state === "failed" ? { failureReason: job.failedReason } : {}),
+      ...(state === 'completed' ? { result: job.returnvalue } : {}),
+      ...(state === 'failed' ? { failureReason: job.failedReason } : {}),
     };
   }
 
@@ -176,7 +176,7 @@ export class YalcBullMqQueue<Data, Result>
   }
 
   private logConnectionError(role: string, error: unknown) {
-    const name = error instanceof Error ? error.name : "Error";
+    const name = error instanceof Error ? error.name : 'Error';
     this.logger.warn(`BullMQ ${role} error (${name})`);
   }
 }
