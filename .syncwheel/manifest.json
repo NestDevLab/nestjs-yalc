@@ -215,10 +215,6 @@
       },
       "meta": {
         "purpose": "Add opt-in BullMQ job queues"
-      },
-      "adopted_history": {
-        "base": "82d34e2ac1681622d96c8650d7534c3c60224a46",
-        "tip": "615fa57e56ff3b4d64cb395741c7b166285e82a1"
       }
     }
   ],
