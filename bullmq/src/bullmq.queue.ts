@@ -3,7 +3,8 @@ import {
   type OnApplicationBootstrap,
   type OnModuleDestroy,
 } from '@nestjs/common';
-import { metrics } from '@opentelemetry/api';
+import type { YalcEventService } from '@nestjs-yalc/event-manager/event.service.js';
+import { metrics, type MeterProvider } from '@opentelemetry/api';
 import {
   isRedisVersionLowerThan,
   Job,
@@ -24,14 +25,29 @@ import type {
   BullMqQueueOptions,
 } from './bullmq.types.js';
 
-const meter = metrics.getMeter('@nestjs-yalc/bullmq');
-const queueAge = meter.createHistogram('yalc_bullmq_job_age_ms', {
-  unit: 'ms',
-});
-const duration = meter.createHistogram('yalc_bullmq_attempt_duration_ms', {
-  unit: 'ms',
-});
-const outcomes = meter.createCounter('yalc_bullmq_attempt_outcomes_total');
+function createInstruments(provider: MeterProvider) {
+  const meter = provider.getMeter('@nestjs-yalc/bullmq');
+  return {
+    queueAge: meter.createHistogram('yalc_bullmq_job_age_ms', { unit: 'ms' }),
+    duration: meter.createHistogram('yalc_bullmq_attempt_duration_ms', {
+      unit: 'ms',
+    }),
+    outcomes: meter.createCounter('yalc_bullmq_attempt_outcomes_total'),
+  };
+}
+
+let activeProvider: MeterProvider | undefined;
+let instruments: ReturnType<typeof createInstruments>;
+
+function queueInstruments() {
+  // The host can register its SDK after importing this module.
+  const provider = metrics.getMeterProvider();
+  if (provider !== activeProvider) {
+    instruments = createInstruments(provider);
+    activeProvider = provider;
+  }
+  return instruments;
+}
 
 const outcomeCommand = 'yalcBullMqReadOutcomeV1';
 const stateKeys = [
@@ -84,12 +100,13 @@ export class YalcBullMqQueue<Data, Result>
   private outcomeCommandRegistered = false;
 
   constructor(
-    options: BullMqQueueOptions,
+    private readonly options: BullMqQueueOptions,
     handler?: BullMqHandler<Data, Result>,
     workerOptions?: Pick<
       WorkerOptions,
       'concurrency' | 'lockDuration' | 'stalledInterval' | 'maxStalledCount'
     >,
+    private readonly events?: YalcEventService,
   ) {
     const { attempts = 3, commandTimeoutMs = 5_000 } = options;
     if (!Number.isSafeInteger(attempts) || attempts < 1) {
@@ -128,9 +145,7 @@ export class YalcBullMqQueue<Data, Result>
         },
       },
     );
-    this.queue.on('error', (error) =>
-      this.logConnectionError('producer', error),
-    );
+    this.queue.on('error', () => this.logConnectionError('producer'));
 
     if (handler) {
       const attributes = { queue: options.queue };
@@ -138,6 +153,7 @@ export class YalcBullMqQueue<Data, Result>
         options.queue,
         async (job) => {
           const startedAt = performance.now();
+          const { queueAge, duration } = queueInstruments();
           queueAge.record(Math.max(0, Date.now() - job.timestamp), attributes);
           try {
             return await handler.run({
@@ -163,24 +179,31 @@ export class YalcBullMqQueue<Data, Result>
           connection: { ...options.connection, maxRetriesPerRequest: null },
         },
       );
-      this.worker.on('error', (error) =>
-        this.logConnectionError('worker', error),
-      );
-      this.worker.on('completed', () =>
-        outcomes.add(1, { ...attributes, outcome: 'completed' }),
-      );
-      this.worker.on('failed', () =>
-        outcomes.add(1, { ...attributes, outcome: 'failed' }),
-      );
-      this.worker.on('stalled', () =>
-        outcomes.add(1, { ...attributes, outcome: 'stalled' }),
-      );
+      this.worker.on('error', () => this.logConnectionError('worker'));
+      this.worker.on('completed', () => {
+        queueInstruments().outcomes.add(1, {
+          ...attributes,
+          outcome: 'completed',
+        });
+        void this.report('bullmq.job.completed', 'debug');
+      });
+      this.worker.on('failed', (job) => {
+        queueInstruments().outcomes.add(1, { ...attributes, outcome: 'failed' });
+        // BullMQ sets finishedOn when moving to failed, including immediate removal.
+        if (job?.finishedOn !== undefined) {
+          void this.report('bullmq.job.failed', 'warn');
+        }
+      });
+      this.worker.on('stalled', () => {
+        queueInstruments().outcomes.add(1, { ...attributes, outcome: 'stalled' });
+        void this.report('bullmq.job.stalled', 'warn');
+      });
     }
   }
 
   onApplicationBootstrap() {
-    void this.worker?.run().catch((error: unknown) => {
-      this.logConnectionError('worker', error);
+    void this.worker?.run().catch(() => {
+      this.logConnectionError('worker');
     });
   }
 
@@ -265,8 +288,20 @@ export class YalcBullMqQueue<Data, Result>
     }
   }
 
-  private logConnectionError(role: string, error: unknown) {
-    const name = error instanceof Error ? error.name : 'Error';
-    this.logger.warn(`BullMQ ${role} error (${name})`);
+  private logConnectionError(role: 'producer' | 'worker') {
+    void this.report('bullmq.connection.error', 'warn', role);
+  }
+
+  private async report(event: string, level: 'debug' | 'warn', role?: string) {
+    const data = { queue: this.options.queue, ...(role && { role }) };
+    try {
+      if (this.events) {
+        await this.events.emitAsync(event, { data, logger: level });
+      } else {
+        this.logger[level]({ event, ...data });
+      }
+    } catch {
+      // Logging and listeners cannot change the Redis transition or retry.
+    }
   }
 }

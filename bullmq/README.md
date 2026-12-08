@@ -112,12 +112,76 @@ inside that handler if required.
   `maxmemory-policy noeviction`. A Redis receipt reflects its configured
   persistence policy and does not establish handler completion.
 
-With an OpenTelemetry meter provider installed, worker telemetry includes
+## Yalc diagnostics and HTTP errors
+
+The queue uses an existing `YalcEventService` when the service is visible to
+the registration. Use a global event module or include the module exporting
+the service in `YalcBullMqModule.register({ imports: [...] })`. The service
+uses the application logger and emits `bullmq.connection.error`,
+`bullmq.job.stalled`, `bullmq.job.completed`, and `bullmq.job.failed`.
+The last event signals a definitive failure. A failed attempt with a retry
+still pending only contributes to the attempt metric. Diagnostics contain
+the queue name and, for connection errors, the connection role. A failing
+listener has no effect on the worker or on responses to producers.
+
+An application that already configures Yalc EventManager and observability
+can use those same modules. For a new application, the following configuration
+makes the event service visible to both the queue and the exporter.
+
+```ts
+import { Module } from "@nestjs/common";
+import { EventEmitterModule } from "@nestjs/event-emitter";
+import { EventModule } from "@nestjs-yalc/event-manager";
+import {
+  ObservabilityModule,
+  createObservabilityOptionsFromEnv,
+} from "@nestjs-yalc/observability";
+
+@Module({
+  imports: [
+    {
+      ...EventModule.forRootAsync({ imports: [EventEmitterModule.forRoot()] }),
+      global: true,
+    },
+    ObservabilityModule.forRoot(() =>
+      createObservabilityOptionsFromEnv("preview-worker"),
+    ),
+    PreviewModule,
+  ],
+})
+export class AppModule {}
+```
+
+Set `YALC_OBSERVABILITY_ENABLED=true` and configure `YALC_OTEL_ENDPOINT` to
+export metrics and logs through that module. A Nest application without an
+event service uses its configured Nest logger. The queue uses the active
+OpenTelemetry meter provider and leaves SDK configuration to the host app.
+Worker telemetry includes
 `yalc_bullmq_job_age_ms` measured on each start from enqueue time,
 `yalc_bullmq_attempt_duration_ms`, and
 `yalc_bullmq_attempt_outcomes_total` with `completed`, `failed` and
 `stalled` events. Failed events include retryable attempts. Metrics are
 labelled by queue and omit IDs and payloads.
+
+At an HTTP boundary, use the EventManager error helper to map an unconfirmed
+enqueue to the Yalc `ServiceUnavailableError` with a safe response. Keep
+the same job ID when retrying the request.
+
+```ts
+import { BullMqEnqueueUnconfirmedError } from "@nestjs-yalc/bullmq";
+
+// Inside a controller with the queue and YalcEventService injected.
+try {
+  return await jobs.enqueue(requestId, "render", data);
+} catch (error) {
+  if (error instanceof BullMqEnqueueUnconfirmedError) {
+    throw events.errorServiceUnavailable("preview.enqueue.unconfirmed", {
+      response: { message: "Enqueue could not be confirmed. Retry with the same request ID." },
+    });
+  }
+  throw error;
+}
+```
 
 ## Redis integration proof
 
@@ -135,7 +199,9 @@ loopback port, using its own storage with AOF and `appendfsync always`.
 It verifies an acknowledged duplicate, an accepted command with a lost
 reply, retry and permanent failure, retention, outage recovery and
 restart on the same storage, stalled takeover after a killed worker,
-and graceful shutdown. The stalled case records a synthetic effect once
+and graceful shutdown. The test also checks Yalc events and logging and
+sends queue metrics through the application SDK to a loopback OTLP endpoint.
+The stalled case records a synthetic effect once
 by stable ID and observes two deliveries. The suite removes its
 container and anonymous volume on completion. Set
 `BULLMQ_TEST_REDIS_IMAGE` to qualify another Redis image.

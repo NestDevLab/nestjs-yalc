@@ -2,17 +2,19 @@ import assert from 'node:assert/strict';
 import { execFile, fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { createServer } from 'node:http';
 import net from 'node:net';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { after, before, test } from 'node:test';
+import { ObservabilityModule } from '@nestjs-yalc/observability';
 import {
   BullMqEnqueueUnconfirmedError,
   BullMqPermanentError,
 } from '../../var/dist/bullmq/src/index.js';
-import { createQueue } from './nest-app.mjs';
+import { createQueue, diagnostics } from './nest-app.mjs';
 
 const run = promisify(execFile);
 const docker = async (...args) =>
@@ -98,6 +100,8 @@ test('standalone dist is explicit opt-in and the aggregate has no BullMQ depende
   const standalone = JSON.parse(await read('bullmq/package.json'));
   assert.equal(standalone.name, '@nestjs-yalc/bullmq');
   assert.match(standalone.dependencies.bullmq, /^\^5\./);
+  assert.ok(standalone.dependencies['@nestjs-yalc/event-manager']);
+  assert.equal(standalone.dependencies['@nestjs-yalc/observability'], undefined);
   assert.equal(standalone.exports['.'], './src/index.js');
   const framework = JSON.parse(await read('framework/package.json'));
   for (const field of [
@@ -175,6 +179,96 @@ test('a permanent failure is inspectable and skips the remaining retries', async
   const result = await status(jobs, 'failed');
   assert.equal(result.failureReason, 'Unsupported input');
   assert.equal(result.attemptsStarted, 1);
+});
+
+test('Yalc diagnostics report final outcomes and export queue metrics through the app SDK', async (t) => {
+  const received = [];
+  const collector = createServer(async (request, response) => {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    received.push({ url: request.url, bytes: Buffer.concat(chunks) });
+    response.end();
+  });
+  collector.listen(0, '127.0.0.1');
+  await once(collector, 'listening');
+  let app;
+  t.after(async () => {
+    try {
+      await app?.close();
+    } finally {
+      collector.close();
+    }
+  });
+
+  const logs = [];
+  const events = [];
+  const shared = diagnostics({
+    debug: (message) => logs.push(message),
+    warn: (message) => logs.push(message),
+  });
+  shared.emitter.onAny((event, payload) => events.push([event, payload.data]));
+  shared.emitter.on('bullmq.job.completed', async () => {
+    throw new Error('Broken diagnostic listener');
+  });
+
+  const name = queueName();
+  const configured = await createQueue(
+    name,
+    connection,
+    {
+      handler: {
+        provide: 'handler',
+        useValue: {
+          async run({ data, attemptsStarted }) {
+            if (data.permanent) throw new BullMqPermanentError('Internal detail');
+            if (attemptsStarted === 1) throw new Error('Retry detail');
+            return 'ok';
+          },
+        },
+      },
+    },
+    { attempts: 2, backoff: { type: 'fixed', delay: 50 } },
+    [
+      { ...shared.module, global: true },
+      ObservabilityModule.forRoot({
+        enabled: true,
+        serviceName: 'bullmq-test',
+        otlpEndpoint: `http://127.0.0.1:${collector.address().port}`,
+        metricExportIntervalMillis: 100,
+      }),
+    ],
+  );
+  app = configured.app;
+  const { jobs } = configured;
+  await eventually(() => jobs.enqueue(jobId, 'demo', { private: 'job payload' }));
+  assert.equal((await status(jobs, 'completed')).attemptsStarted, 2);
+  await jobs.enqueue('invalid-job', 'demo', { permanent: true });
+
+  await eventually(() => {
+    assert.deepEqual(events, [
+      ['bullmq.job.completed', { queue: name }],
+      ['bullmq.job.failed', { queue: name }],
+    ]);
+    assert.deepEqual(logs, ['bullmq.job.completed', 'bullmq.job.failed']);
+    const metrics = received.filter(({ url }) => url === '/v1/metrics');
+    for (const metric of [
+      'yalc_bullmq_job_age_ms',
+      'yalc_bullmq_attempt_duration_ms',
+      'yalc_bullmq_attempt_outcomes_total',
+    ]) {
+      assert.ok(metrics.some(({ bytes }) => bytes.includes(metric)), metric);
+    }
+    assert.ok(
+      received.some(
+        ({ url, bytes }) => url === '/v1/logs' && bytes.includes('bullmq.job.failed'),
+      ),
+    );
+    for (const { bytes } of received) {
+      assert.equal(bytes.includes('job payload'), false);
+      assert.equal(bytes.includes('Internal detail'), false);
+    }
+  });
+  assert.equal((await jobs.getOutcome('invalid-job')).state, 'failed');
 });
 
 test('after retention removes a job, a stable ID can be used again', async (t) => {
@@ -297,7 +391,10 @@ test('Redis accepted an enqueue whose reply never reached the producer', async (
 
 test('Redis outage rejects enqueue and the AOF volume survives stop/start', async (t) => {
   const name = queueName();
-  const producer = await queueFor(t, name);
+  const shared = diagnostics();
+  const errors = [];
+  shared.emitter.on('bullmq.connection.error', ({ data }) => errors.push(data));
+  const producer = await queueFor(t, name, undefined, { imports: [shared.module] });
   await eventually(() =>
     producer.enqueue(jobId, 'demo', { value: 'persisted' }),
   );
@@ -314,6 +411,7 @@ test('Redis outage rejects enqueue and the AOF volume survives stop/start', asyn
   );
   const closingWhileOffline = await createQueue(queueName(), connection);
   await closingWhileOffline.app.close();
+  await eventually(() => assert.deepEqual(errors[0], { queue: name, role: 'producer' }));
   await docker('start', container);
   await redisReady();
   // Docker may assign a new host port when restarting a dynamic bind. The
@@ -343,6 +441,10 @@ async function startWorker(t, queue) {
     { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] },
   );
   const exit = once(child, 'exit');
+  const events = [];
+  child.on('message', (message) => {
+    if (message?.event === 'bullmq.job.stalled') events.push(message);
+  });
   t.after(async () => {
     if (child.exitCode === null && child.signalCode === null)
       child.kill('SIGKILL');
@@ -352,7 +454,7 @@ async function startWorker(t, queue) {
     signal: AbortSignal.timeout(10_000),
   });
   assert.equal(message, 'ready');
-  return { child, exit };
+  return { child, exit, events };
 }
 
 test('a SIGKILL after the effect causes stalled redelivery without a second effect', async (t) => {
@@ -372,6 +474,9 @@ test('a SIGKILL after the effect causes stalled redelivery without a second effe
   const result = await status(jobs, 'completed');
   assert.equal(result.attemptsStarted, 2);
   assert.equal(result.result, 'already-applied');
+  await eventually(() => assert.deepEqual(replacement.events, [
+    { event: 'bullmq.job.stalled', data: { queue: name } },
+  ]));
   assert.equal(
     await docker(
       'exec',

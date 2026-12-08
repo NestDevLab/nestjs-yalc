@@ -1,4 +1,5 @@
 import { Module, type DynamicModule } from '@nestjs/common';
+import { YalcEventService } from '@nestjs-yalc/event-manager/event.service.js';
 import { YalcBullMqQueue } from './bullmq.queue.js';
 import type { BullMqHandler, BullMqModuleOptions } from './bullmq.types.js';
 
@@ -15,9 +16,14 @@ export class YalcBullMqModule {
         ...(worker ? [worker.handler] : []),
         {
           provide: YalcBullMqQueue,
-          inject: worker ? [worker.handler.provide] : [],
-          useFactory: (handler?: BullMqHandler<Data, Result>) =>
-            new YalcBullMqQueue(options, handler, worker?.options),
+          inject: [
+            { token: YalcEventService, optional: true },
+            ...(worker ? [worker.handler.provide] : []),
+          ],
+          useFactory: (
+            events?: YalcEventService,
+            handler?: BullMqHandler<Data, Result>,
+          ) => new YalcBullMqQueue(options, handler, worker?.options, events),
         },
       ],
       exports: [YalcBullMqQueue],
