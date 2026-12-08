@@ -230,7 +230,11 @@ export class YalcBullMqQueue<Data, Result>
     for (let index = 0; index < entries.length; index += 2) {
       fields[entries[index]] = entries[index + 1];
     }
-    const job = Job.fromJSON<Data, Result>(this.queue, fields as JobJsonRaw, id);
+    const job = Job.fromJSON<Data, Result>(
+      this.queue,
+      fields as JobJsonRaw,
+      id,
+    );
     return {
       id,
       state,
