@@ -194,6 +194,51 @@ test('after retention removes a job, a stable ID can be used again', async (t) =
   assert.equal((await status(jobs, 'completed')).result, 'second');
 });
 
+test('outcome remains consistent when retention evicts and replaces the same ID during the read', async (t) => {
+  const name = queueName();
+  const producer = await queueFor(t, name);
+  const worker = await queueFor(t, name, async ({ data }) => data.value, {
+    retention: {
+      completed: { age: 3600, count: 1 },
+      failed: { age: 3600, count: 1 },
+    },
+  });
+  await eventually(() => producer.enqueue(jobId, 'demo', { value: 'first' }));
+  const completed = await status(producer, 'completed');
+  assert.equal(completed.result, 'first');
+
+  const queue = producer.queue;
+  const client = await queue.client;
+  let replaced = false;
+  const interleavedClient = new Proxy(client, {
+    get(target, property) {
+      if (property !== 'runCommand') return Reflect.get(target, property);
+      return async (command, args) => {
+        const reply = await target.runCommand(command, args);
+        if (!replaced) {
+          replaced = true;
+          await worker.enqueue('eviction-trigger', 'demo', { value: 'other' });
+          await eventually(async () =>
+            assert.equal(await worker.getOutcome(jobId), null),
+          );
+          await worker.worker.pause();
+          await producer.enqueue(jobId, 'demo', { value: 'second' });
+        }
+        return reply;
+      };
+    },
+  });
+  t.mock.getter(queue, 'client', () => Promise.resolve(interleavedClient));
+  assert.deepEqual(await producer.getOutcome(jobId), completed);
+  assert.equal(replaced, true);
+  assert.deepEqual(await producer.getOutcome(jobId), {
+    id: jobId,
+    state: 'waiting',
+    attemptsStarted: 0,
+    attemptsMade: 0,
+  });
+});
+
 test('Redis accepted an enqueue whose reply never reached the producer', async (t) => {
   const name = queueName();
   const observer = await queueFor(t, name);

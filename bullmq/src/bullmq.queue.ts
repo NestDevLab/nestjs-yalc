@@ -4,7 +4,15 @@ import {
   type OnModuleDestroy,
 } from '@nestjs/common';
 import { metrics } from '@opentelemetry/api';
-import { Queue, UnrecoverableError, Worker, type WorkerOptions } from 'bullmq';
+import {
+  isRedisVersionLowerThan,
+  Job,
+  Queue,
+  UnrecoverableError,
+  Worker,
+  type JobJsonRaw,
+  type WorkerOptions,
+} from 'bullmq';
 import {
   BullMqEnqueueUnconfirmedError,
   BullMqPermanentError,
@@ -25,12 +33,55 @@ const duration = meter.createHistogram('yalc_bullmq_attempt_duration_ms', {
 });
 const outcomes = meter.createCounter('yalc_bullmq_attempt_outcomes_total');
 
+const outcomeCommand = 'yalcBullMqReadOutcomeV1';
+const stateKeys = [
+  'completed',
+  'failed',
+  'delayed',
+  'prioritized',
+  'active',
+  'wait',
+  'paused',
+  'waiting-children',
+] as const;
+
+// Match the BullMQ 5 queue state order and read the job hash in the same
+// Redis operation. After retention, the same ID may name a different job.
+const outcomeScript = `
+local id = ARGV[1]
+local states = {'completed', 'failed', 'delayed', 'prioritized',
+  'active', 'waiting', 'waiting', 'waiting-children'}
+
+local function contains(key, index)
+  if index <= 4 or index == 8 then
+    return redis.call('ZSCORE', key, id)
+  end
+  if ARGV[2] == '1' then
+    return redis.call('LPOS', key, id)
+  end
+  for _, candidate in ipairs(redis.call('LRANGE', key, 0, -1)) do
+    if candidate == id then return true end
+  end
+  return false
+end
+
+for index, state in ipairs(states) do
+  if contains(KEYS[index], index) then
+    local fields = redis.call('HGETALL', KEYS[9])
+    if #fields > 0 then return {state, fields} end
+    return false
+  end
+end
+return false
+`;
+
 export class YalcBullMqQueue<Data, Result>
   implements OnApplicationBootstrap, OnModuleDestroy
 {
   private readonly queue: Queue<Data, Result, string, Data, Result, string>;
   private readonly worker?: Worker<Data, Result>;
   private readonly logger = new Logger(YalcBullMqQueue.name);
+  private outcomeCommandRegistered = false;
 
   constructor(
     options: BullMqQueueOptions,
@@ -153,10 +204,33 @@ export class YalcBullMqQueue<Data, Result>
   }
 
   async getOutcome(id: string): Promise<BullMqJobOutcome<Result> | null> {
-    const state = await this.queue.getJobState(id);
-    if (state === 'unknown') return null;
-    const job = await this.queue.getJob(id);
-    if (!job) return null;
+    const client = await this.queue.client;
+    if (!this.outcomeCommandRegistered) {
+      client.defineCommand(outcomeCommand, {
+        numberOfKeys: stateKeys.length + 1,
+        lua: outcomeScript,
+      });
+      this.outcomeCommandRegistered = true;
+    }
+    const supportsListPosition = !isRedisVersionLowerThan(
+      this.queue.redisVersion,
+      '6.0.6',
+      this.queue.databaseType,
+    );
+    const snapshot = (await client.runCommand(outcomeCommand, [
+      ...stateKeys.map((key) => this.queue.toKey(key)),
+      this.queue.toKey(id),
+      id,
+      supportsListPosition ? '1' : '0',
+    ])) as [BullMqJobOutcome<Result>['state'], string[]] | null;
+    if (!snapshot) return null;
+
+    const [state, entries] = snapshot;
+    const fields: Record<string, string> = {};
+    for (let index = 0; index < entries.length; index += 2) {
+      fields[entries[index]] = entries[index + 1];
+    }
+    const job = Job.fromJSON<Data, Result>(this.queue, fields as JobJsonRaw, id);
     return {
       id,
       state,

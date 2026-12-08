@@ -90,9 +90,10 @@ inside that handler if required.
   the stable ID atomically with the effect or using the destination's
   idempotency mechanism. If the destination cannot confirm a write,
   reconcile its outcome before trying the write again.
-- **Inspection.** `getOutcome(id)` reads the current Redis state and
-  attempt counters, with a result for a completed job and a reason for a
-  failed job. Poll for terminal state if a transition races the read.
+- **Inspection.** `getOutcome(id)` reads state and job data in one atomic
+  Redis operation. The snapshot includes attempt counters, a result for a
+  completed job, or a reason for a failed job. If retention removes a job
+  and the ID is reused, the response represents one execution.
   An absent or evicted job returns `null`. Redis errors surface to the
   caller. Keep sensitive data out of payloads, result values and failure
   messages.
