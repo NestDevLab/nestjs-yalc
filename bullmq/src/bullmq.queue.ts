@@ -232,7 +232,7 @@ export class YalcBullMqQueue<Data, Result>
     }
     const job = Job.fromJSON<Data, Result>(
       this.queue,
-      fields as JobJsonRaw,
+      fields as unknown as JobJsonRaw,
       id,
     );
     return {
