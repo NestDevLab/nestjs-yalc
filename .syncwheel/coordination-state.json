@@ -1,13 +1,9 @@
 {
   "changed_refs": {
-    "refs/heads/pr/b9-auth-sqlite-receipt": "0a63c3c356c73e42fc0f40c03fd592cefe9ef725",
-    "refs/heads/pr/issue122-api-strategy": "3d5bfc8e3428d538c30e13c7d30049c25f4690c4",
-    "refs/heads/pr/issue122-capabilities": "1d1774a02384012fa97181831c10754561819da3",
-    "refs/heads/pr/issue122-event-manager": "3992421b8b470e2dc1cb447fb233b0cbc5f395e2",
-    "refs/heads/pr/issue122-graphql": "fba674cb267421933eb4c0c61b4b40ec481c0cf2"
+    "refs/heads/dev-integration": "f12821f78632968bffc23c40fb320e5ccfadd78f"
   },
   "claims": {
-    "refs/heads/dev-integration": "0574a91e7b86eb982b604fa5ffc28919e92eb410",
+    "refs/heads/dev-integration": "d8d0cc9278c99dcca64f1999bce3972d1fcac485",
     "refs/heads/pr/b9-auth-directory-core": "96d10aaa13ecc8511863c7ec1089031a46227ae7",
     "refs/heads/pr/b9-auth-directory-freeze": "dabc6697e3742b5d1fd9c21fe556a2ff016d18d4",
     "refs/heads/pr/b9-auth-directory-harness": "92d3915fa58989ff695f07da280a9036a734f4de",
@@ -28,10 +24,10 @@
     "refs/heads/syncwheel/draft/mgt0458-health-dev": "a08d9386d8d03623d564018572fdc3d3906b07ad"
   },
   "coordination_id": "mgt0458-health",
-  "created_at": "2026-10-22T06:18:50+00:00",
+  "created_at": "2026-12-08T05:56:59+00:00",
   "installation_id": "e83434d1-e09b-4dd1-8bdf-a5f7970573c6",
   "managed_refs": {
-    "refs/heads/dev-integration": "738df3fc00c790a5efc9dea4ed7304fa454a70d0",
+    "refs/heads/dev-integration": "f12821f78632968bffc23c40fb320e5ccfadd78f",
     "refs/heads/pr/b9-auth-directory-core": "a5e423365ddd1ee9101a366ab0fe784657d104b1",
     "refs/heads/pr/b9-auth-directory-freeze": "4e114dce9795dea504257822ceaccfb3edafcaff",
     "refs/heads/pr/b9-auth-directory-harness": "0f97bf761645f25a8e6acdefd7754e89efa669d4",
@@ -52,6 +48,7 @@
     "refs/heads/syncwheel/draft/mgt0458-health-dev": "fe6019446ad2a298d79eadfe6291176355abaa9c"
   },
   "manifest": {
+    "channels": [],
     "coordination": {
       "gc": {
         "backup_keep": 2,
@@ -77,6 +74,8 @@
         "role": "canonical"
       },
       "branch": "dev-integration",
+      "derived_paths": [],
+      "derived_provenance": [],
       "stacks": [
         "b9-auth-sqlite-receipt",
         "issue122-event-manager",
@@ -160,16 +159,16 @@
         "target_branch": "dev"
       }
     ],
-    "version": 2
+    "version": 3
   },
-  "manifest_digest": "6f37a5705607adc9ca7b9c49c19704751bf74efd6abb40c1e275ee43ae497d74",
-  "operation_token": "d7e90cf7-3f38-41ba-99a7-072af3adce53",
-  "parent_state": "be9ed7067b83c78144b475458074ef4dbdcbafbc",
+  "manifest_digest": "640ebdaa891eda9e7a5e9be0a77a1f805790ac1656948950d4e2acf2a882d4e8",
+  "operation_token": "a8d0a5b8-a8ed-4dce-8f7b-211216bd83f1",
+  "parent_state": "95828e7985826ff5b8bfb41610a5de2afdf0f416",
   "projection_status": "partial",
-  "publication_id": "2a753737-044b-4df9-a00f-07a17a7cd969",
-  "publication_scope": "partial",
-  "schema_version": 2,
-  "syncwheel_version": "0.46.8",
+  "publication_id": "13dcb76d-870f-46d7-88d6-e979fe6ee602",
+  "publication_scope": "integration",
+  "schema_version": 3,
+  "syncwheel_version": "0.53.11",
   "tombstones": [
     {
       "branch": "syncwheel/draft/mgt0458-health-core",
