@@ -100,7 +100,7 @@ export class YalcBullMqQueue<Data, Result>
   private outcomeCommandRegistered = false;
 
   constructor(
-    private readonly options: BullMqQueueOptions,
+    options: BullMqQueueOptions,
     handler?: BullMqHandler<Data, Result>,
     workerOptions?: Pick<
       WorkerOptions,
@@ -188,14 +188,20 @@ export class YalcBullMqQueue<Data, Result>
         void this.report('bullmq.job.completed', 'debug');
       });
       this.worker.on('failed', (job) => {
-        queueInstruments().outcomes.add(1, { ...attributes, outcome: 'failed' });
+        queueInstruments().outcomes.add(1, {
+          ...attributes,
+          outcome: 'failed',
+        });
         // BullMQ sets finishedOn when moving to failed, including immediate removal.
         if (job?.finishedOn !== undefined) {
           void this.report('bullmq.job.failed', 'warn');
         }
       });
       this.worker.on('stalled', () => {
-        queueInstruments().outcomes.add(1, { ...attributes, outcome: 'stalled' });
+        queueInstruments().outcomes.add(1, {
+          ...attributes,
+          outcome: 'stalled',
+        });
         void this.report('bullmq.job.stalled', 'warn');
       });
     }
@@ -293,7 +299,7 @@ export class YalcBullMqQueue<Data, Result>
   }
 
   private async report(event: string, level: 'debug' | 'warn', role?: string) {
-    const data = { queue: this.options.queue, ...(role && { role }) };
+    const data = { queue: this.queue.name, ...(role && { role }) };
     try {
       if (this.events) {
         await this.events.emitAsync(event, { data, logger: level });
