@@ -2,10 +2,10 @@
   "changed_refs": [
     "refs/heads/dev-integration"
   ],
-  "claimed_at": "2026-10-17T12:52:03+00:00",
+  "claimed_at": "2026-12-08T05:56:59+00:00",
   "coordination_id": "mgt0458-health",
-  "operation_token": "6f95b009-0785-4ad3-a679-cdc3207cec45",
+  "operation_token": "a8d0a5b8-a8ed-4dce-8f7b-211216bd83f1",
   "publication_scope": "integration",
   "source_ref": "refs/heads/dev-integration",
-  "syncwheel_version": "0.45.6"
+  "syncwheel_version": "0.53.11"
 }
