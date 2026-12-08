@@ -246,8 +246,8 @@ test('Yalc diagnostics report final outcomes and export queue metrics through th
 
   await eventually(() => {
     assert.deepEqual(events, [
-      ['bullmq.job.completed', { queue: name }],
-      ['bullmq.job.failed', { queue: name }],
+      ['bullmq.job.completed', { queue: name, eventName: 'bullmq.job.completed' }],
+      ['bullmq.job.failed', { queue: name, eventName: 'bullmq.job.failed' }],
     ]);
     assert.deepEqual(logs, ['bullmq.job.completed', 'bullmq.job.failed']);
     const metrics = received.filter(({ url }) => url === '/v1/metrics');
@@ -400,20 +400,30 @@ test('Redis outage rejects enqueue and the AOF volume survives stop/start', asyn
   );
   const originalPort = connection.port;
   await docker('stop', '--time', '5', container);
-  await assert.rejects(
-    producer.enqueue('outage-job', 'demo', {}),
-    BullMqEnqueueUnconfirmedError,
-  );
-  const coldStart = await queueFor(t, name);
-  await assert.rejects(
-    coldStart.enqueue('outage-job', 'demo', {}),
-    BullMqEnqueueUnconfirmedError,
-  );
-  const closingWhileOffline = await createQueue(queueName(), connection);
-  await closingWhileOffline.app.close();
-  await eventually(() => assert.deepEqual(errors[0], { queue: name, role: 'producer' }));
-  await docker('start', container);
-  await redisReady();
+  let coldStart;
+  try {
+    await assert.rejects(
+      producer.enqueue('outage-job', 'demo', {}),
+      BullMqEnqueueUnconfirmedError,
+    );
+    coldStart = await queueFor(t, name);
+    await assert.rejects(
+      coldStart.enqueue('outage-job', 'demo', {}),
+      BullMqEnqueueUnconfirmedError,
+    );
+    const closingWhileOffline = await createQueue(queueName(), connection);
+    await closingWhileOffline.app.close();
+    await eventually(() =>
+      assert.deepEqual(errors[0], {
+        queue: name,
+        role: 'producer',
+        eventName: 'bullmq.connection.error',
+      }),
+    );
+  } finally {
+    await docker('start', container);
+    await redisReady();
+  }
   // Docker may assign a new host port when restarting a dynamic bind. The
   // same container and data volume must still supply the original queued job.
   const recovered =
@@ -475,7 +485,10 @@ test('a SIGKILL after the effect causes stalled redelivery without a second effe
   assert.equal(result.attemptsStarted, 2);
   assert.equal(result.result, 'already-applied');
   await eventually(() => assert.deepEqual(replacement.events, [
-    { event: 'bullmq.job.stalled', data: { queue: name } },
+    {
+      event: 'bullmq.job.stalled',
+      data: { queue: name, eventName: 'bullmq.job.stalled' },
+    },
   ]));
   assert.equal(
     await docker(
