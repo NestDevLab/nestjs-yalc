@@ -749,7 +749,8 @@ for (const concurrency of [1, 2]) {
       throw new BullMqPermanentError(id);
     });
     try {
-      for (const id of ids) await eventually(() => producer.enqueue(id, 'demo', {}));
+      for (const id of ids)
+        await eventually(() => producer.enqueue(id, 'demo', {}));
       await eventually(() => assert.deepEqual([...calls].sort(), ids));
       const paused = once(jobs.worker, 'paused');
       const close = app.close();
@@ -768,15 +769,49 @@ for (const concurrency of [1, 2]) {
     }
   });
 
+  test(`shutdown drains handlers while only the blocking client reconnects (concurrency ${concurrency})`, async (t) => {
+    const name = queueName();
+    const producer = await queueFor(t, name);
+    const started = gate();
+    const finish = gate();
+    const { app, jobs } = await workerFor(name, concurrency, async () => {
+      started.open();
+      await finish.wait;
+      return 'settled';
+    });
+    let close;
+    try {
+      await eventually(() => producer.enqueue(jobId, 'demo', {}));
+      await bounded(started.wait, 'Missing admission');
+      const blocking = await jobs.worker.waitUntilReady();
+      const reconnecting = once(blocking, 'reconnecting');
+      blocking.disconnect(true);
+      await bounded(reconnecting, 'Missing reconnect');
+      const paused = once(jobs.worker, 'paused');
+      close = app.close();
+      await bounded(paused, 'Missing pause');
+      finish.open();
+      await bounded(close, 'Close waited for the disconnected blocking socket');
+      assert.equal((await producer.getOutcome(jobId)).result, 'settled');
+    } finally {
+      finish.open();
+      await (close ?? app.close());
+    }
+  });
+
   for (const outage of ['none', 'blocking', 'all']) {
     test(`shutdown returns a claimed job (concurrency ${concurrency}, offline: ${outage})`, async (t) => {
       const name = queueName();
       const producer = await queueFor(t, name);
       const held = gate();
       const calls = [];
-      const { app, jobs } = await workerFor(name, concurrency, async ({ id }) => {
-        calls.push(id);
-      });
+      const { app, jobs } = await workerFor(
+        name,
+        concurrency,
+        async ({ id }) => {
+          calls.push(id);
+        },
+      );
       const { worker } = jobs;
       const blocking = await worker.waitUntilReady();
       const fetch = worker.moveToActive.bind(worker);
@@ -792,17 +827,20 @@ for (const concurrency of [1, 2]) {
         await bounded(active, 'No claim');
         if (outage !== 'none') {
           const clients = [blocking];
-          if (outage === 'all') clients.push(await worker.client, await jobs.queue.client);
-          await Promise.all(clients.map(async (client) => {
-            const end = once(client, 'end');
-            client.disconnect();
-            await end;
-          }));
+          if (outage === 'all')
+            clients.push(await worker.client, await jobs.queue.client);
+          await Promise.all(
+            clients.map(async (client) => {
+              const end = once(client, 'end');
+              client.disconnect();
+              await end;
+            }),
+          );
         }
         const paused = once(worker, 'paused');
         close = app.close();
         await bounded(paused, 'Missing pause');
-        if (outage === 'all') await bounded(close, 'Offline close hung');
+        if (outage !== 'none') await bounded(close, 'Offline close hung');
         held.open();
         await bounded(close, 'Close hung after release');
         await eventually(() => assert.equal(worker.isRunning(), false));
@@ -819,6 +857,60 @@ for (const concurrency of [1, 2]) {
       await verifyReplacement(name, producer, concurrency);
     });
   }
+
+  test(`shutdown returns a claim fetched by completion (concurrency ${concurrency})`, async (t) => {
+    const name = queueName();
+    const producer = await queueFor(t, name);
+    const calls = [];
+    const held = gate();
+    const claimed = gate();
+    const finish = gate();
+    const finishOthers = gate();
+    const { app, jobs } = await workerFor(name, concurrency, async ({ id }) => {
+      calls.push(id);
+      await (id === 'first-0' ? finish.wait : finishOthers.wait);
+      return id;
+    });
+    let close;
+    try {
+      // Occupy every slot, so only the atomic completion can claim the next job.
+      const ids = Array.from({ length: concurrency }, (_, i) => `first-${i}`);
+      const active = once(jobs.worker, 'active');
+      for (const id of ids)
+        await eventually(() => producer.enqueue(id, 'demo', {}));
+      const [first] = await bounded(active, 'No claim');
+      await eventually(() => assert.deepEqual([...calls].sort(), ids));
+      const complete = first.moveToCompleted.bind(first);
+      t.mock.method(first, 'moveToCompleted', async (...args) => {
+        const result = await complete(...args);
+        claimed.open(result?.[1]);
+        await held.wait;
+        return result;
+      });
+      await producer.enqueue(jobId, 'demo', {});
+      finish.open();
+      assert.equal(
+        await bounded(claimed.wait, 'Missing fetch'),
+        `yalc.${jobId}`,
+      );
+      const paused = once(jobs.worker, 'paused');
+      close = app.close();
+      await bounded(paused, 'Missing pause');
+      finishOthers.open();
+      held.open();
+      await bounded(close, 'Close waited for the next claim');
+      assert.deepEqual([...calls].sort(), ids);
+      assert.equal((await producer.getOutcome(jobId)).state, 'waiting');
+      for (const id of ids)
+        assert.equal((await producer.getOutcome(id)).result, id);
+    } finally {
+      finish.open();
+      finishOthers.open();
+      held.open();
+      await (close ?? app.close());
+    }
+    await verifyReplacement(name, producer, concurrency);
+  });
 
   test(`shutdown during startup joins repeated closes (concurrency ${concurrency})`, async (t) => {
     const name = queueName();

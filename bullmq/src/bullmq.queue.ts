@@ -145,11 +145,52 @@ end
 return false
 `;
 
+// The blocking socket can disappear with a claim still in the fetch FIFO.
+// In that case drain only actual processing (including its terminal write)
+// and return any undispatched locks without waiting for the FIFO to wake up.
+class QueueWorker<Data, Result> extends Worker<Data, Result> {
+  private readonly claims = new Map<
+    Job<Data, Result>,
+    Promise<unknown> | undefined
+  >();
+
+  constructor(...args: ConstructorParameters<typeof Worker<Data, Result>>) {
+    super(...args);
+    this.on('active', (job) => this.claims.set(job, undefined));
+  }
+
+  override async processJob(
+    job: Job<Data, Result>,
+    token: string,
+    fetchNext?: () => boolean,
+  ) {
+    if (!this.claims.has(job)) return; // Already returned during shutdown.
+    const task = super.processJob(job, token, fetchNext);
+    this.claims.set(job, task);
+    try {
+      return await task;
+    } finally {
+      this.claims.delete(job);
+    }
+  }
+
+  async drainClaims() {
+    const pending = Array.from(this.claims, ([job, task]) => {
+      if (task) return task;
+      this.claims.delete(job);
+      return job.moveToWait(job.token);
+    });
+    for (const result of await Promise.allSettled(pending)) {
+      if (result.status === 'rejected') this.emit('error', result.reason);
+    }
+  }
+}
+
 export class YalcBullMqQueue<Data, Result>
   implements OnApplicationBootstrap, OnModuleDestroy
 {
   private readonly queue: Queue<Data, Result, string, Data, Result, string>;
-  private readonly worker?: Worker<Data, Result>;
+  private readonly worker?: QueueWorker<Data, Result>;
   private closing?: Promise<void>;
   private blockingClient?: RedisClient;
   private loop?: Promise<void>;
@@ -211,7 +252,7 @@ export class YalcBullMqQueue<Data, Result>
 
     if (handler) {
       const attributes = { queue: options.queue };
-      this.worker = new Worker<Data, Result>(
+      this.worker = new QueueWorker<Data, Result>(
         options.queue,
         async (job, token) => {
           // A fetch (including one piggybacked on completion) can beat pause.
@@ -233,7 +274,10 @@ export class YalcBullMqQueue<Data, Result>
           queueAge.record(Math.max(0, Date.now() - job.timestamp), attributes);
           // A lost fetch reply cannot be returned while Redis is offline.
           // Count handler entries, not claims, against the stalled limit.
-          const admitted = typeof job.progress === 'number' ? job.progress : 0;
+          const admitted = Math.max(
+            job.attemptsMade,
+            typeof job.progress === 'number' ? job.progress : 0,
+          );
           if (admitted - job.attemptsMade > maxStalledCount) {
             throw new UnrecoverableError(
               'job stalled more than allowable limit',
@@ -373,24 +417,28 @@ export class YalcBullMqQueue<Data, Result>
     try {
       if (!worker) return;
       await worker.pause(true);
-      if (this.loop && this.blockingClient) {
-        const client = await worker.client;
-        if (client.status === 'ready') {
-          // Cancel the blocking read. The run loop also drains the terminal
-          // Redis writes, which outlive the handler promises. A disconnected
-          // command client cannot acknowledge them.
-          if (this.blockingClient.status === 'ready')
-            this.blockingClient.disconnect();
-          const offline = new Promise<void>((resolve) =>
-            client.once('close', resolve),
-          );
-          await Promise.race([this.loop, offline]);
-        }
+      const blocking = this.blockingClient;
+      if (!blocking || !this.loop) return await worker.close(true);
+      const client = await worker.client;
+      if (client.status !== 'ready') return await worker.close(true);
+
+      const offline = new Promise<void>((resolve) =>
+        client.once('close', resolve),
+      );
+      if (blocking.status === 'ready') {
+        blocking.disconnect();
+        await Promise.race([this.loop, offline]);
+      } else {
+        await Promise.race([worker.drainClaims(), offline]);
+        return await worker.close(true);
       }
+
+      // QUIT flushes the initial stalled check before BullMQ clears its timer.
+      // A socketless reconnect may never emit the end event graceful close needs.
+      await worker.close(
+        client.status !== 'ready' || blocking.status !== 'ready',
+      );
     } finally {
-      // No graceful close on a socketless reconnect: ioredis can cancel
-      // its retry timer without ever emitting the awaited end event.
-      await worker?.close(true);
       await this.closeProducer();
     }
   }

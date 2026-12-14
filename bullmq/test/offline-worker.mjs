@@ -18,6 +18,13 @@ async function enqueue(jobs, id) {
 
 const checks = [];
 for (const concurrency of [1, 2]) {
+  // Close in the same turn as readiness, while the initial stalled check
+  // is in flight. Its timer must not keep this process alive.
+  const ready = await start('ready', concurrency, async () => assert.fail());
+  await ready.jobs.worker.waitUntilReady();
+  await ready.jobs.onModuleDestroy();
+  await ready.app.close();
+
   const { app, jobs } = await start('idle', concurrency, async () => 'done');
   const blocking = await jobs.worker.waitUntilReady();
   const completed = once(jobs.worker, 'completed');
