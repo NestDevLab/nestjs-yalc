@@ -532,8 +532,14 @@ async function terminal(producer) {
   }, 5_000);
 }
 
+const permanentSignal = new BullMqPermanentError('bullmq:rateLimitExceeded');
 for (const error of [
-  new BullMqPermanentError('bullmq:rateLimitExceeded'),
+  permanentSignal,
+  new Proxy(new Error('Proxied failure'), {
+    getPrototypeOf() {
+      throw Object.assign(new Error('Prototype failure'), { name: 'WaitingError' });
+    },
+  }),
   new Error('bullmq:rateLimitExceeded:application message'),
   new Error('bullmq:rateLimitExceeded'),
   ...[
@@ -547,7 +553,7 @@ for (const error of [
     const shared = diagnostics();
     const events = [];
     shared.emitter.onAny((event) => events.push(event));
-    const permanent = error instanceof BullMqPermanentError;
+    const permanent = error === permanentSignal;
     let calls = 0;
     const jobs = await queueFor(
       t,

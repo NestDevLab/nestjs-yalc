@@ -108,6 +108,12 @@ values such as `1.5`. Give both built-in strategies an explicit integer
   throw `BullMqInvalidStalledCountError` before connecting. Claims
   (`attemptsStarted`) can outnumber calls and recorded attempts (`attemptsMade`).
 
+**Concurrent recovery in BullMQ 5.81.6.** If the same worker starts a
+second delivery while the first is still running, the first can stop lock
+renewal for the second when it finishes. This can cause a second stall and
+terminal failure. To avoid this overlap, use concurrency 1 per worker and
+scale with separate workers.
+
 ## Acceptance and outcomes
 
 Use a dedicated queue. `enqueue(id, name, data)` returns `{ id }` for a new

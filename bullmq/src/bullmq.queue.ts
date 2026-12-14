@@ -152,10 +152,15 @@ return false
 const escapePrefix = RATE_LIMIT_ERROR + ':';
 
 function handlerFailure(cause: unknown) {
-  const error =
-    cause instanceof BullMqPermanentError
-      ? new UnrecoverableError('Job handler failed')
-      : new Error('Job handler failed');
+  let permanent = false;
+  try {
+    permanent = cause instanceof BullMqPermanentError;
+  } catch {
+    // A Proxy may throw during prototype lookup. Treat it as retryable.
+  }
+  const error = permanent
+    ? new UnrecoverableError('Job handler failed')
+    : new Error('Job handler failed');
   error.cause = cause;
   try {
     const reason =
