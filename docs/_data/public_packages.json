@@ -36,6 +36,12 @@
     "description": ""
   },
   {
+    "name": "@nestjs-yalc/bullmq",
+    "shortName": "bullmq",
+    "npmUrl": "https://www.npmjs.com/package/@nestjs-yalc/bullmq",
+    "description": "Opt-in BullMQ job queues for NestJS"
+  },
+  {
     "name": "@nestjs-yalc/data-loader",
     "shortName": "data-loader",
     "npmUrl": "https://www.npmjs.com/package/@nestjs-yalc/data-loader",

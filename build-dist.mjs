@@ -45,6 +45,7 @@ const internalPackageNames = new Set([
 ]);
 
 const frameworkExcludedPackageNames = new Set([
+  '@nestjs-yalc/bullmq',
   '@nestjs-yalc/jest',
   '@nestjs-yalc/jest-config',
 ]);
