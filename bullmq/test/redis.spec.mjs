@@ -9,7 +9,6 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { after, before, test } from 'node:test';
-import { Worker } from 'bullmq';
 import { ObservabilityModule } from '@nestjs-yalc/observability';
 import {
   BullMqEnqueueUnconfirmedError,
@@ -610,7 +609,7 @@ test('a SIGKILL after the effect causes stalled redelivery without a second effe
   assert.deepEqual(await replacement.exit, [0, null]);
 });
 
-test('an idle worker closes and exits while Redis stays offline', async () => {
+test('shutdown during start, idle reconnect and active drain exits without Redis', async () => {
   const child = fork(
     fileURLToPath(new URL('./offline-worker.mjs', import.meta.url)),
     [queueName(), String(connection.port)],
@@ -644,91 +643,225 @@ test('an idle worker closes and exits while Redis stays offline', async () => {
   }
 });
 
-test('a late fetch cannot start a handler after offline shutdown', async (t) => {
-  const name = queueName();
-  const producer = await queueFor(t, name);
-  let calls = 0;
-  let release;
-  const held = new Promise((resolve) => {
-    release = resolve;
+function gate() {
+  let open;
+  const wait = new Promise((resolve) => {
+    open = resolve;
   });
-  const fetch = Worker.prototype.moveToActive;
-  t.mock.method(Worker.prototype, 'moveToActive', async function (...args) {
-    const job = await fetch.apply(this, args);
-    if (job) await held;
-    return job;
-  });
-  const { app, jobs } = await createQueue(name, connection, {
-    handler: {
-      provide: 'handler',
-      useValue: {
-        async run() {
-          calls++;
-        },
-      },
-    },
-  });
-  const worker = jobs.worker;
-  const blocking = await worker.waitUntilReady();
-  try {
-    const active = once(worker, 'active', {
-      signal: AbortSignal.timeout(10_000),
-    });
-    await eventually(() => producer.enqueue(jobId, 'demo', {}));
-    await active;
-    const disconnected = once(blocking, 'end');
-    blocking.disconnect();
-    await disconnected;
-    await app.close();
-  } finally {
-    release();
-    await eventually(() => assert.equal(worker.isRunning(), false));
-  }
-  assert.equal(calls, 0);
-});
+  return { wait, open };
+}
 
-test('Nest shutdown waits for an active handler to settle', async (t) => {
-  const name = queueName();
-  const producer = await queueFor(t, name);
-  let unblock;
-  let started;
-  const active = new Promise((resolve) => {
-    started = resolve;
-  });
-  const { app } = await createQueue(name, connection, {
-    handler: {
-      provide: 'handler',
-      useValue: {
-        async run() {
-          started();
-          await new Promise((resolve) => {
-            unblock = resolve;
-          });
-          return 'settled';
-        },
-      },
+function bounded(promise, message, ms = 3_000) {
+  return Promise.race([
+    promise,
+    sleep(ms, undefined, { ref: false }).then(() => assert.fail(message)),
+  ]);
+}
+
+function workerFor(name, concurrency, run) {
+  return createQueue(name, connection, {
+    handler: { provide: 'handler', useValue: { run } },
+    options: {
+      concurrency,
+      lockDuration: 1_000,
+      stalledInterval: 250,
+      maxStalledCount: 0,
     },
   });
-  let close;
+}
+
+async function verifyReplacement(name, producer, concurrency) {
+  const calls = [];
+  const { app } = await workerFor(name, concurrency, async ({ id }) => {
+    calls.push(id);
+    return 'replacement';
+  });
   try {
-    await eventually(() => producer.enqueue(jobId, 'demo', {}));
-    await Promise.race([
-      active,
-      sleep(10_000, undefined, { ref: false }).then(() =>
-        assert.fail('Handler did not start'),
-      ),
-    ]);
-    close = app.close();
-    const stillActive = Symbol();
-    assert.equal(
-      await Promise.race([close, sleep(200, stillActive)]),
-      stillActive,
-    );
-    unblock();
-    await close;
-    assert.equal((await status(producer, 'completed')).result, 'settled');
+    const outcome = await eventually(async () => {
+      const job = await producer.getOutcome(jobId);
+      assert.ok(['completed', 'failed'].includes(job?.state));
+      return job;
+    }, 5_000);
+    assert.equal(outcome.state, 'completed', outcome.failureReason);
+    assert.equal(outcome.result, 'replacement');
+    assert.equal(outcome.attemptsMade, 1);
   } finally {
-    unblock?.();
-    await (close ?? app.close());
+    await app.close();
+  }
+  assert.deepEqual(calls, [jobId]);
+}
+
+for (const concurrency of [1, 2]) {
+  test(`shutdown drains admitted work only (concurrency ${concurrency})`, async (t) => {
+    const name = queueName();
+    const producer = await queueFor(t, name);
+    const started = gate();
+    const finish = gate();
+    const late = gate();
+    const calls = [];
+    const { app, jobs } = await workerFor(name, concurrency, async ({ id }) => {
+      calls.push(id);
+      if (id === jobId) return late.wait;
+      started.open();
+      await finish.wait;
+      return 'settled';
+    });
+    let close;
+    try {
+      await eventually(() => producer.enqueue('first', 'demo', {}));
+      await bounded(started.wait, 'First job never started');
+      if (concurrency > 1) {
+        const client = await producer.queue.client;
+        await eventually(async () => {
+          assert.match(await client.info('clients'), /blocked_clients:1\b/);
+        });
+      }
+      const paused = once(jobs.worker, 'paused');
+      close = app.close();
+      await bounded(paused, 'Missing pause');
+      await sleep(100);
+      await producer.enqueue(jobId, 'demo', {});
+      const pending = Symbol();
+      assert.equal(await Promise.race([close, sleep(150, pending)]), pending);
+      assert.deepEqual(calls, ['first']);
+      finish.open();
+      await bounded(close, 'Close waited for the late job');
+      assert.equal((await producer.getOutcome('first')).result, 'settled');
+      assert.equal((await producer.getOutcome(jobId)).state, 'waiting');
+      assert.deepEqual(calls, ['first']);
+    } finally {
+      late.open();
+      finish.open();
+      await (close ?? app.close());
+    }
+    await verifyReplacement(name, producer, concurrency);
+  });
+
+  test(`shutdown records active failures (concurrency ${concurrency})`, async (t) => {
+    const name = queueName();
+    const producer = await queueFor(t, name);
+    const finish = gate();
+    const ids = Array.from({ length: concurrency }, (_, i) => `active-${i}`);
+    const calls = [];
+    const { app, jobs } = await workerFor(name, concurrency, async ({ id }) => {
+      calls.push(id);
+      await finish.wait;
+      throw new BullMqPermanentError(id);
+    });
+    try {
+      for (const id of ids) await eventually(() => producer.enqueue(id, 'demo', {}));
+      await eventually(() => assert.deepEqual([...calls].sort(), ids));
+      const paused = once(jobs.worker, 'paused');
+      const close = app.close();
+      await bounded(paused, 'Missing pause');
+      finish.open();
+      await bounded(close, 'Active jobs did not finish');
+      for (const id of ids) {
+        const job = await producer.getOutcome(id);
+        assert.equal(job.state, 'failed');
+        assert.equal(job.failureReason, id);
+        assert.equal(job.attemptsMade, 1);
+      }
+    } finally {
+      finish.open();
+      await app.close();
+    }
+  });
+
+  for (const outage of ['none', 'blocking', 'all']) {
+    test(`shutdown returns a claimed job (concurrency ${concurrency}, offline: ${outage})`, async (t) => {
+      const name = queueName();
+      const producer = await queueFor(t, name);
+      const held = gate();
+      const calls = [];
+      const { app, jobs } = await workerFor(name, concurrency, async ({ id }) => {
+        calls.push(id);
+      });
+      const { worker } = jobs;
+      const blocking = await worker.waitUntilReady();
+      const fetch = worker.moveToActive.bind(worker);
+      t.mock.method(worker, 'moveToActive', async (...args) => {
+        const job = await fetch(...args);
+        if (job) await held.wait;
+        return job;
+      });
+      let close;
+      try {
+        const active = once(worker, 'active');
+        await eventually(() => producer.enqueue(jobId, 'demo', {}));
+        await bounded(active, 'No claim');
+        if (outage !== 'none') {
+          const clients = [blocking];
+          if (outage === 'all') clients.push(await worker.client, await jobs.queue.client);
+          await Promise.all(clients.map(async (client) => {
+            const end = once(client, 'end');
+            client.disconnect();
+            await end;
+          }));
+        }
+        const paused = once(worker, 'paused');
+        close = app.close();
+        await bounded(paused, 'Missing pause');
+        if (outage === 'all') await bounded(close, 'Offline close hung');
+        held.open();
+        await bounded(close, 'Close hung after release');
+        await eventually(() => assert.equal(worker.isRunning(), false));
+        assert.deepEqual(calls, []);
+        if (outage !== 'all') {
+          const job = await producer.getOutcome(jobId);
+          assert.equal(job.state, 'waiting');
+          assert.equal(job.attemptsMade, 0);
+        }
+      } finally {
+        held.open();
+        await (close ?? app.close());
+      }
+      await verifyReplacement(name, producer, concurrency);
+    });
+  }
+
+  test(`shutdown during startup joins repeated closes (concurrency ${concurrency})`, async (t) => {
+    const name = queueName();
+    const producer = await queueFor(t, name);
+    await eventually(() => producer.enqueue(jobId, 'demo', {}));
+    for (const start of [false, true]) {
+      const calls = [];
+      const jobs = new YalcBullMqQueue(
+        { queue: name, connection },
+        { run: async ({ id }) => calls.push(id) },
+        { concurrency },
+      );
+      if (start) jobs.onApplicationBootstrap();
+      const first = jobs.onModuleDestroy();
+      const second = jobs.onModuleDestroy();
+      jobs.onApplicationBootstrap();
+      await bounded(Promise.all([first, second]), 'Close blocked on startup');
+      assert.equal(first, second);
+      assert.equal(jobs.onModuleDestroy(), first);
+      assert.deepEqual(calls, []);
+    }
+    await verifyReplacement(name, producer, concurrency);
+  });
+}
+
+test('zero stalled allowance still fails a handler that crashed after entry', async (t) => {
+  const name = queueName();
+  const producer = await queueFor(t, name);
+  const first = await startWorker(t, name);
+  const effect = once(first.child, 'message', {
+    signal: AbortSignal.timeout(10_000),
+  });
+  await eventually(() => producer.enqueue(jobId, 'demo', {}));
+  assert.equal((await effect)[0], 'effect-applied');
+  first.child.kill('SIGKILL');
+  await first.exit;
+  const calls = [];
+  const { app } = await workerFor(name, 2, async ({ id }) => calls.push(id));
+  try {
+    const job = await status(producer, 'failed');
+    assert.match(job.failureReason, /stalled/);
+    assert.deepEqual(calls, []);
+  } finally {
+    await app.close();
   }
 });

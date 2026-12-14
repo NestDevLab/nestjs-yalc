@@ -70,6 +70,19 @@ listed in `register({ imports: [...] })`. Each queue has one handler. The
 job name labels the BullMQ job. Use a typed payload to dispatch variants
 inside that handler if required.
 
+## Upgrading an earlier preview
+
+Stop old producers and drain unprefixed jobs with the original worker.
+Keep its reader available for retained outcomes. The new reader returns
+`null` for an unprefixed key and the new worker permanently rejects an
+unprefixed job. Switch producers, workers and readers together to a fresh
+queue or prefix. Mixing versions can also apply the old stalled limit to
+a claim that never reached a handler.
+
+Use a nonnegative safe integer for a numeric backoff, replacing fractional
+values such as `1.5`. Give both built-in strategies an explicit integer
+`delay`, including `0` for immediate retries. Custom strategies are unsupported.
+
 ## Delivery and recovery
 
 - **Acceptance.** `enqueue(id, name, data)` returns `{ id }` when Redis
@@ -79,8 +92,7 @@ inside that handler if required.
   with `TypeError` before submission or lookup. BullMQ queue keys such as
   `meta` and `wait` are valid public IDs. The adapter prefixes every stored
   ID with `yalc.` and returns the original ID in receipts, deliveries and
-  outcomes. Use a dedicated queue. Drain any earlier unprefixed jobs with
-  their original worker before switching to a fresh queue or prefix.
+  outcomes. Use a dedicated queue.
   A duplicate leaves the original payload intact.
   Use the same ID only for the same intent. A producer command has a
   default 5-second timeout, configurable via `commandTimeoutMs`. The client
@@ -104,8 +116,9 @@ inside that handler if required.
   opening Redis connections.
 - **Inspection.** `getOutcome(id)` reads state and job data in one atomic
   Redis operation. List membership uses `LPOS` when available and falls
-  back to a list scan on servers without that command. The snapshot includes attempt counters, a result for a
-  completed job, or a reason for a failed job. If retention removes a job
+  back to a list scan on servers without that command. The snapshot
+  includes attempt counters, a result for a completed job, or a reason
+  for a failed job. If retention removes a job
   and the ID is reused, the response represents one execution.
   An absent or evicted job returns `null`. Redis errors surface to the
   caller. Keep sensitive data out of payloads, result values and failure
@@ -117,15 +130,34 @@ inside that handler if required.
   a durable application store if the deduplication window must outlast
   Redis retention. Persist an enqueue intent transactionally with
   business data when the two need to survive an interrupted handoff.
-- **Shutdown and Redis.** Enable Nest shutdown hooks for process signals.
-  Closing the app waits for current work before closing worker and
-  producer connections. If the blocking client is offline, shutdown stops
-  reconnecting after active handlers settle. An unacknowledged result may
-  be redelivered. An external process deadline may interrupt this
-  wait and allow stalled recovery. Use Redis persistence with a durability
-  policy appropriate to the application, typically AOF, and
-  `maxmemory-policy noeviction`. A Redis receipt reflects its configured
-  persistence policy and does not establish handler completion.
+- **Redis durability.** Use persistence appropriate to the application,
+  typically AOF, and `maxmemory-policy noeviction`. A Redis receipt reflects
+  the configured persistence policy and does not establish handler completion.
+
+## Worker shutdown
+
+Enable Nest shutdown hooks for process signals. Each registration closes once.
+
+| State | Transition |
+| --- | --- |
+| Starting | Start intake when both worker connections are ready. Destruction skips the pending start. |
+| Running | The first destroy call stops admission immediately. Repeated calls share its promise. |
+| Draining | Pause local intake, cancel the blocking read and wait for admitted handlers and their Redis outcomes while the command connection is healthy. |
+| Closed | Disconnect the worker and producer. A lost command connection ends the drain without waiting for reconnection. |
+
+A job can already hold a lock before its handler starts. During shutdown
+the worker returns such a claim to the queue with its lock token. This
+consumes no retry. `attemptsStarted` counts BullMQ claims, which can exceed
+handler calls. `attemptsMade` counts attempts with a recorded outcome.
+
+If Redis is unavailable even for the return, a replacement worker recovers
+the claim after the lock expires and the stalled check runs. The adapter
+uses BullMQ's numeric job progress to count handler entries. It applies
+`maxStalledCount` (default 1) to entries without a recorded outcome.
+Zero still permits recovery of an unstarted claim and fails an admitted
+stall on recovery. A process or connection loss before the entry write
+arrives can allow another delivery. Keep handlers idempotent and set an
+external process deadline for handlers that never settle.
 
 ## Yalc diagnostics and HTTP errors
 
@@ -215,7 +247,9 @@ loopback port, using its own storage with AOF and `appendfsync always`.
 It verifies an acknowledged duplicate, an accepted command with a lost
 reply, retry and permanent failure, retention, outage recovery and
 restart on the same storage, stalled takeover after a killed worker,
-and graceful shutdown, including process exit during an outage. The test also checks Yalc events and logging and
+and shutdown at concurrency 1 and 2. It checks admission after pause,
+terminal writes, recovery with a zero stalled limit, repeated destruction,
+and natural process exit during an outage. It also checks events and logging and
 sends queue metrics through the application SDK to a loopback OTLP endpoint.
 The stalled case records a synthetic effect once
 by stable ID and observes two deliveries. The suite removes its

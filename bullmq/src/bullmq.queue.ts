@@ -10,6 +10,7 @@ import {
   Job,
   Queue,
   UnrecoverableError,
+  WaitingError,
   Worker,
   type JobJsonRaw,
   type RedisClient,
@@ -149,9 +150,9 @@ export class YalcBullMqQueue<Data, Result>
 {
   private readonly queue: Queue<Data, Result, string, Data, Result, string>;
   private readonly worker?: Worker<Data, Result>;
-  private forceClosing = false;
+  private closing?: Promise<void>;
   private blockingClient?: RedisClient;
-  private readonly running = new Set<Promise<Result>>();
+  private loop?: Promise<void>;
   private readonly logger = new Logger(YalcBullMqQueue.name);
   private outcomeCommandRegistered = false;
 
@@ -172,6 +173,10 @@ export class YalcBullMqQueue<Data, Result>
       throw new RangeError('commandTimeoutMs must be a positive integer');
     }
 
+    const maxStalledCount = workerOptions?.maxStalledCount ?? 1;
+    if (!Number.isSafeInteger(maxStalledCount) || maxStalledCount < 0) {
+      throw new RangeError('maxStalledCount must be a nonnegative integer');
+    }
     const backoff = normalizeBackoff(options.backoff);
     this.queue = new Queue<Data, Result, string, Data, Result, string>(
       options.queue,
@@ -208,10 +213,17 @@ export class YalcBullMqQueue<Data, Result>
       const attributes = { queue: options.queue };
       this.worker = new Worker<Data, Result>(
         options.queue,
-        async (job) => {
-          // A fetch already issued before pause can resolve after forced
-          // close. Leave that job for stalled recovery without calling user code.
-          if (this.forceClosing) throw new Error('Worker is shutting down');
+        async (job, token) => {
+          // A fetch (including one piggybacked on completion) can beat pause.
+          // Relinquish its lock without completing or consuming a retry.
+          if (this.closing) {
+            try {
+              await job.moveToWait(token);
+            } catch (error) {
+              this.logWorkerError(error);
+            }
+            throw new WaitingError();
+          }
           if (!job.id?.startsWith(jobPrefix)) {
             throw new UnrecoverableError('Expected a Yalc queue job ID');
           }
@@ -219,16 +231,23 @@ export class YalcBullMqQueue<Data, Result>
           const startedAt = performance.now();
           const { queueAge, duration } = queueInstruments();
           queueAge.record(Math.max(0, Date.now() - job.timestamp), attributes);
-          const task = Promise.resolve().then(() =>
-            handler.run({
+          // A lost fetch reply cannot be returned while Redis is offline.
+          // Count handler entries, not claims, against the stalled limit.
+          const admitted = typeof job.progress === 'number' ? job.progress : 0;
+          if (admitted - job.attemptsMade > maxStalledCount) {
+            throw new UnrecoverableError(
+              'job stalled more than allowable limit',
+            );
+          }
+          void job
+            .updateProgress(admitted + 1)
+            .catch((error: unknown) => this.logWorkerError(error));
+          try {
+            return await handler.run({
               id,
               data: job.data,
               attemptsStarted: job.attemptsStarted,
-            }),
-          );
-          this.running.add(task);
-          try {
-            return await task;
+            });
           } catch (error) {
             if (error instanceof BullMqPermanentError) {
               throw new UnrecoverableError(error.message);
@@ -237,12 +256,14 @@ export class YalcBullMqQueue<Data, Result>
               ? error
               : new Error('Job handler failed');
           } finally {
-            this.running.delete(task);
             duration.record(performance.now() - startedAt, attributes);
           }
         },
         {
           ...workerOptions,
+          // BullMQ recovers every abandoned lock. Only the processor can
+          // distinguish a stalled handler from a claim without an invocation.
+          maxStalledCount: Number.MAX_SAFE_INTEGER,
           autorun: false,
           prefix: options.prefix,
           connection: { ...options.connection, maxRetriesPerRequest: null },
@@ -277,16 +298,17 @@ export class YalcBullMqQueue<Data, Result>
   }
 
   onApplicationBootstrap() {
-    // waitUntilReady exposes the dedicated blocking client. Never await
-    // initial connectivity during Nest startup or shutdown.
-    void this.worker?.waitUntilReady().then(
-      (client) => {
+    const worker = this.worker;
+    if (!worker || this.closing) return;
+    void worker
+      .waitUntilReady()
+      .then((client) => {
+        if (this.closing || this.loop) return;
         this.blockingClient = client;
-      },
-      () => undefined, // run() reports initialization errors.
-    );
-    void this.worker
-      ?.run()
+        this.loop = worker
+          .run()
+          .catch((error: unknown) => this.logWorkerError(error));
+      })
       .catch((error: unknown) => this.logWorkerError(error));
   }
 
@@ -341,17 +363,34 @@ export class YalcBullMqQueue<Data, Result>
     };
   }
 
-  async onModuleDestroy() {
+  onModuleDestroy() {
+    // Publish the admission boundary before any asynchronous cleanup or events.
+    return (this.closing ??= Promise.resolve().then(() => this.shutdown()));
+  }
+
+  private async shutdown() {
+    const worker = this.worker;
     try {
-      if (!this.worker) return;
-      await this.worker.pause(true);
-      // Include handlers admitted while an earlier batch was draining.
-      while (this.running.size) await Promise.allSettled(this.running);
-      // A socketless reconnect may never emit the end event awaited by
-      // graceful close. Choose force before close() caches its first promise.
-      this.forceClosing = this.blockingClient?.status !== 'ready';
-      await this.worker.close(this.forceClosing);
+      if (!worker) return;
+      await worker.pause(true);
+      if (this.loop && this.blockingClient) {
+        const client = await worker.client;
+        if (client.status === 'ready') {
+          // Cancel the blocking read. The run loop also drains the terminal
+          // Redis writes, which outlive the handler promises. A disconnected
+          // command client cannot acknowledge them.
+          if (this.blockingClient.status === 'ready')
+            this.blockingClient.disconnect();
+          const offline = new Promise<void>((resolve) =>
+            client.once('close', resolve),
+          );
+          await Promise.race([this.loop, offline]);
+        }
+      }
     } finally {
+      // No graceful close on a socketless reconnect: ioredis can cancel
+      // its retry timer without ever emitting the awaited end event.
+      await worker?.close(true);
       await this.closeProducer();
     }
   }
@@ -359,11 +398,12 @@ export class YalcBullMqQueue<Data, Result>
   private async closeProducer() {
     const client = await this.queue.client;
     try {
-      if (!this.forceClosing && client.status === 'ready') {
+      if (client.status === 'ready') {
         await this.queue.close();
       }
-    } catch (error) {
-      if (client.status === 'ready') throw error;
+    } catch {
+      // The socket may stop accepting QUIT before its status changes.
+      this.logConnectionError('producer');
     } finally {
       // Stop an offline producer without awaiting an event from its socket.
       client.disconnect();

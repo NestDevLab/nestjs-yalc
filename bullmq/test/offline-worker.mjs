@@ -3,19 +3,54 @@ import { once } from 'node:events';
 import { createQueue } from './nest-app.mjs';
 
 const [queue, port] = process.argv.slice(2);
-const { app, jobs } = await createQueue(
-  queue,
-  { host: '127.0.0.1', port: Number(port) },
-  { handler: { provide: 'handler', useValue: { run: async () => 'done' } } },
-);
-const blocking = await jobs.worker.waitUntilReady();
-const completed = once(jobs.worker, 'completed');
-await jobs.enqueue('idle-job', 'demo', {});
-await completed;
-const reconnecting = once(blocking, 'reconnecting');
+const connection = { host: '127.0.0.1', port: Number(port) };
+const start = (name, concurrency, run) =>
+  createQueue(`${queue}-${name}-${concurrency}`, connection, {
+    handler: { provide: 'handler', useValue: { run } },
+    options: { concurrency },
+  });
+
+async function enqueue(jobs, id) {
+  const producer = await jobs.queue.client;
+  if (producer.status !== 'ready') await once(producer, 'ready');
+  await jobs.enqueue(id, 'demo', {});
+}
+
+const checks = [];
+for (const concurrency of [1, 2]) {
+  const { app, jobs } = await start('idle', concurrency, async () => 'done');
+  const blocking = await jobs.worker.waitUntilReady();
+  const completed = once(jobs.worker, 'completed');
+  await enqueue(jobs, 'idle-job');
+  await completed;
+  const reconnecting = once(blocking, 'reconnecting');
+
+  // Lose Redis after draining has started. The command connection can
+  // no longer record a result and the handler promise holds no handles.
+  let entered;
+  const active = new Promise((resolve) => {
+    entered = resolve;
+  });
+  const draining = await start('draining', concurrency, async () => {
+    entered();
+    return new Promise(() => {});
+  });
+  await draining.jobs.worker.waitUntilReady();
+  await enqueue(draining.jobs, 'active-job');
+  await active;
+  const paused = once(draining.jobs.worker, 'paused');
+  const close = draining.app.close();
+  await paused;
+
+  checks.push(async () => {
+    await reconnecting;
+    assert.equal(blocking.status, 'reconnecting');
+    const cold = await start('cold', concurrency, async () => assert.fail());
+    await Promise.all([close, app.close(), cold.app.close()]);
+  });
+}
+
 process.send('idle');
-await reconnecting;
-assert.equal(blocking.status, 'reconnecting');
-await app.close();
+await Promise.all(checks.map((check) => check()));
 process.send('closed');
 process.disconnect();
