@@ -2,10 +2,10 @@
   "changed_refs": [
     "refs/heads/pr/bullmq-jobs"
   ],
-  "claimed_at": "2026-12-08T09:08:04+00:00",
+  "claimed_at": "2026-12-14T13:59:34+00:00",
   "coordination_id": "mgt0458-health",
-  "operation_token": "386006df-9bc8-4ab4-836b-07026ae99ed1",
+  "operation_token": "b2176719-3f90-47e6-b3ac-e9432bb75c32",
   "publication_scope": "compose-stack:bullmq-jobs",
   "source_ref": "refs/heads/pr/bullmq-jobs",
-  "syncwheel_version": "0.53.11"
+  "syncwheel_version": "0.53.22"
 }
