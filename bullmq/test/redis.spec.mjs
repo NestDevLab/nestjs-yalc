@@ -9,6 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { after, before, test } from 'node:test';
+import { Worker } from 'bullmq';
 import { ObservabilityModule } from '@nestjs-yalc/observability';
 import {
   BullMqEnqueueUnconfirmedError,
@@ -641,6 +642,49 @@ test('an idle worker closes and exits while Redis stays offline', async () => {
     await docker('start', container);
     await redisReady();
   }
+});
+
+test('a late fetch cannot start a handler after offline shutdown', async (t) => {
+  const name = queueName();
+  const producer = await queueFor(t, name);
+  let calls = 0;
+  let release;
+  const held = new Promise((resolve) => {
+    release = resolve;
+  });
+  const fetch = Worker.prototype.moveToActive;
+  t.mock.method(Worker.prototype, 'moveToActive', async function (...args) {
+    const job = await fetch.apply(this, args);
+    if (job) await held;
+    return job;
+  });
+  const { app, jobs } = await createQueue(name, connection, {
+    handler: {
+      provide: 'handler',
+      useValue: {
+        async run() {
+          calls++;
+        },
+      },
+    },
+  });
+  const worker = jobs.worker;
+  const blocking = await worker.waitUntilReady();
+  try {
+    const active = once(worker, 'active', {
+      signal: AbortSignal.timeout(10_000),
+    });
+    await eventually(() => producer.enqueue(jobId, 'demo', {}));
+    await active;
+    const disconnected = once(blocking, 'end');
+    blocking.disconnect();
+    await disconnected;
+    await app.close();
+  } finally {
+    release();
+    await eventually(() => assert.equal(worker.isRunning(), false));
+  }
+  assert.equal(calls, 0);
 });
 
 test('Nest shutdown waits for an active handler to settle', async (t) => {

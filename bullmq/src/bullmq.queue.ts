@@ -149,6 +149,7 @@ export class YalcBullMqQueue<Data, Result>
 {
   private readonly queue: Queue<Data, Result, string, Data, Result, string>;
   private readonly worker?: Worker<Data, Result>;
+  private forceClosing = false;
   private blockingClient?: RedisClient;
   private readonly running = new Set<Promise<Result>>();
   private readonly logger = new Logger(YalcBullMqQueue.name);
@@ -208,6 +209,9 @@ export class YalcBullMqQueue<Data, Result>
       this.worker = new Worker<Data, Result>(
         options.queue,
         async (job) => {
+          // A fetch already issued before pause can resolve after forced
+          // close. Leave that job for stalled recovery without calling user code.
+          if (this.forceClosing) throw new Error('Worker is shutting down');
           if (!job.id?.startsWith(jobPrefix)) {
             throw new UnrecoverableError('Expected a Yalc queue job ID');
           }
@@ -338,24 +342,26 @@ export class YalcBullMqQueue<Data, Result>
   }
 
   async onModuleDestroy() {
-    let offline = false;
     try {
       if (!this.worker) return;
       await this.worker.pause(true);
-      await Promise.allSettled(this.running);
+      // Include handlers admitted while an earlier batch was draining.
+      while (this.running.size) await Promise.allSettled(this.running);
       // A socketless reconnect may never emit the end event awaited by
       // graceful close. Choose force before close() caches its first promise.
-      offline = this.blockingClient?.status !== 'ready';
-      await this.worker.close(offline);
+      this.forceClosing = this.blockingClient?.status !== 'ready';
+      await this.worker.close(this.forceClosing);
     } finally {
-      await this.closeProducer(offline);
+      await this.closeProducer();
     }
   }
 
-  private async closeProducer(offline: boolean) {
+  private async closeProducer() {
     const client = await this.queue.client;
     try {
-      if (!offline && client.status === 'ready') await this.queue.close();
+      if (!this.forceClosing && client.status === 'ready') {
+        await this.queue.close();
+      }
     } catch (error) {
       if (client.status === 'ready') throw error;
     } finally {
