@@ -160,6 +160,12 @@ class QueueWorker<Data, Result> extends Worker<Data, Result> {
     super(...args);
     this.on('active', (job) => this.claims.set(job, undefined));
     this.once('closing', () => this.retryDelay.abort());
+    this.once('closed', () => {
+      // BullMQ 5.81 can schedule one final sleep after an in-flight
+      // stalled check returns, even after clearing its timer. Only shorten
+      // that last sleep on the closed instance, never the live check period.
+      this.opts.stalledInterval = 1;
+    });
   }
 
   // BullMQ supplies no controller for an early fetch retry. Keep its
@@ -436,9 +442,9 @@ export class YalcBullMqQueue<Data, Result>
       if (!worker) return;
       await worker.pause(true);
       const blocking = this.blockingClient;
-      if (!blocking || !this.loop) return await worker.close(true);
+      if (!blocking || !this.loop) return;
       const client = await worker.client;
-      if (client.status !== 'ready') return await worker.close(true);
+      if (client.status !== 'ready') return;
 
       const offline = new Promise<void>((resolve) =>
         client.once('close', resolve),
@@ -448,15 +454,11 @@ export class YalcBullMqQueue<Data, Result>
         await Promise.race([this.loop, offline]);
       } else {
         await Promise.race([worker.drainClaims(), offline]);
-        return await worker.close(true);
       }
-
-      // QUIT flushes the initial stalled check before BullMQ clears its timer.
-      // A socketless reconnect may never emit the end event graceful close needs.
-      await worker.close(
-        client.status !== 'ready' || blocking.status !== 'ready',
-      );
     } finally {
+      // Intake and processing are already stopped, or Redis went away.
+      // Never wait for an end event from a socketless reconnect.
+      await worker?.close(true);
       await this.closeProducer();
     }
   }

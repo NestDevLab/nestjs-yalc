@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { YalcBullMqQueue } from '../../var/dist/bullmq/src/index.js';
 import { createQueue } from './nest-app.mjs';
 
 const [queue, port] = process.argv.slice(2);
@@ -18,12 +19,33 @@ async function enqueue(jobs, id) {
 
 const checks = [];
 for (const concurrency of [1, 2]) {
-  // Close in the same turn as readiness, while the initial stalled check
-  // is in flight. Its timer must not keep this process alive.
-  const ready = await start('ready', concurrency, async () => assert.fail());
-  await ready.jobs.worker.waitUntilReady();
-  await ready.jobs.onModuleDestroy();
-  await ready.app.close();
+  // Hold a real stalled-check reply until after close has cleared its
+  // timers. A late reply must not keep the process alive for another check.
+  const ready = new YalcBullMqQueue(
+    { queue: `${queue}-ready-${concurrency}`, connection },
+    { run: async () => assert.fail() },
+    { concurrency },
+  );
+  let checked;
+  let release;
+  const started = new Promise((resolve) => {
+    checked = resolve;
+  });
+  const held = new Promise((resolve) => {
+    release = resolve;
+  });
+  const { scripts } = ready.worker;
+  const check = scripts.moveStalledJobsToWait.bind(scripts);
+  scripts.moveStalledJobsToWait = async () => {
+    const reply = await check();
+    checked();
+    await held;
+    return reply;
+  };
+  ready.onApplicationBootstrap();
+  await started;
+  await ready.onModuleDestroy();
+  release();
 
   // Drop both sockets as the first fetch starts. Its connection retry
   // must be cancelled even if no rate-limit controller exists yet.
