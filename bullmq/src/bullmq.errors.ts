@@ -15,3 +15,7 @@ export class BullMqPermanentError extends Error {
 export class BullMqInvalidBackoffError extends TypeError {
   override readonly name = 'BullMqInvalidBackoffError';
 }
+
+export class BullMqInvalidStalledCountError extends RangeError {
+  override readonly name = 'BullMqInvalidStalledCountError';
+}

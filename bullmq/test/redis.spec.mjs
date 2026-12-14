@@ -14,6 +14,7 @@ import {
   BullMqEnqueueUnconfirmedError,
   BullMqInvalidBackoffError,
   BullMqPermanentError,
+  BullMqInvalidStalledCountError,
   YalcBullMqQueue,
 } from '../../var/dist/bullmq/src/index.js';
 import { createQueue, diagnostics } from './nest-app.mjs';
@@ -101,7 +102,7 @@ test('standalone dist is explicit opt-in and the aggregate has no BullMQ depende
     readFile(new URL(`../../var/dist/${file}`, import.meta.url), 'utf8');
   const standalone = JSON.parse(await read('bullmq/package.json'));
   assert.equal(standalone.name, '@nestjs-yalc/bullmq');
-  assert.match(standalone.dependencies.bullmq, /^\^5\./);
+  assert.equal(standalone.dependencies.bullmq, '5.81.6');
   assert.ok(standalone.dependencies['@nestjs-yalc/event-manager']);
   assert.equal(standalone.dependencies['@nestjs-yalc/observability'], undefined);
   assert.equal(standalone.exports['.'], './src/index.js');
@@ -438,20 +439,23 @@ test('outcome remains consistent when retention evicts and replaces the same ID 
   });
 });
 
-test('Redis accepted an enqueue whose reply never reached the producer', async (t) => {
-  const name = queueName();
-  const observer = await queueFor(t, name);
+async function redisRelay(t) {
   const sockets = new Set();
   let dropReplies = false;
+  let dropClaim = false;
+  const clients = new Set();
   const proxy = net.createServer((client) => {
     const upstream = net.createConnection(connection);
+    clients.add(client);
     sockets.add(client);
     sockets.add(upstream);
     client.pipe(upstream);
     upstream.on('data', (data) => {
+      if (dropClaim && data.includes(`yalc.${jobId}`)) dropReplies = true;
       if (!dropReplies) client.write(data);
     });
     client.on('close', () => {
+      clients.delete(client);
       sockets.delete(client);
       upstream.destroy();
     });
@@ -468,15 +472,200 @@ test('Redis accepted an enqueue whose reply never reached the producer', async (
     for (const socket of sockets) socket.destroy();
     return new Promise((resolve) => proxy.close(resolve));
   });
-  const { app, jobs } = await createQueue(name, {
-    ...connection,
-    port: proxy.address().port,
+  return {
+    connection: { ...connection, port: proxy.address().port },
+    hold() {
+      for (const client of clients) client.pause();
+    },
+    release() {
+      for (const client of clients) client.resume();
+    },
+    drop() {
+      dropReplies = true;
+    },
+    dropClaim() {
+      dropClaim = true;
+    },
+    reconnect() {
+      for (const socket of sockets) socket.destroy();
+      dropReplies = false;
+    },
+  };
+}
+
+for (const [initial, progress] of [
+  [50, 75],
+  [0, 50],
+  [0, { step: 'uploaded' }],
+]) {
+  test(`application progress ${JSON.stringify(progress)} survives admission and retries`, async (t) => {
+    const name = queueName();
+    const producer = await queueFor(t, name, undefined, {
+      attempts: 3,
+      backoff: 0,
+    });
+    const key = `yalc.${jobId}`;
+    await eventually(() => producer.enqueue(jobId, 'demo', {}));
+    if (initial) await producer.queue.updateJobProgress(key, initial);
+    const observed = [];
+    await queueFor(t, name, async () => {
+      observed.push((await producer.queue.getJob(key)).progress);
+      if (observed.length === 1) {
+        await producer.queue.updateJobProgress(key, progress);
+        throw new Error('Try again');
+      }
+      return 'done';
+    });
+    const job = await terminal(producer);
+    assert.deepEqual(observed, [initial, progress]);
+    assert.equal(job.result, 'done');
+    assert.equal(job.attemptsMade, 2);
+    assert.deepEqual((await producer.queue.getJob(key)).progress, progress);
   });
+}
+
+async function terminal(producer) {
+  return eventually(async () => {
+    const job = await producer.getOutcome(jobId);
+    assert.ok(['completed', 'failed'].includes(job?.state));
+    return job;
+  }, 5_000);
+}
+
+for (const error of [
+  new BullMqPermanentError('bullmq:rateLimitExceeded'),
+  new Error('bullmq:rateLimitExceeded:application message'),
+  new Error('bullmq:rateLimitExceeded'),
+  ...[
+    'WaitingError',
+    'DelayedError',
+    'WaitingChildrenError',
+    'UnrecoverableError',
+  ].map((name) => Object.assign(new Error('Retry me'), { name })),
+]) {
+  test(`application error cannot control BullMQ: ${error.name} ${error.message}`, async (t) => {
+    const shared = diagnostics();
+    const events = [];
+    shared.emitter.onAny((event) => events.push(event));
+    const permanent = error instanceof BullMqPermanentError;
+    let calls = 0;
+    const jobs = await queueFor(
+      t,
+      queueName(),
+      async () => {
+        if (++calls === 2 && permanent) return 'unexpected';
+        throw error;
+      },
+      { attempts: 3, backoff: 0, imports: [shared.module] },
+    );
+    const failures = [];
+    jobs.worker.on('failed', (_, err) => failures.push(err.cause));
+    await eventually(() => jobs.enqueue(jobId, 'demo', {}));
+    const job = await terminal(jobs);
+    assert.equal(calls, permanent ? 1 : 3);
+    assert.equal(job.state, 'failed');
+    assert.equal(job.attemptsStarted, calls);
+    assert.equal(job.attemptsMade, calls);
+    assert.equal(job.failureReason, error.message);
+    await eventually(() => assert.deepEqual(events, ['bullmq.job.failed']));
+    assert.equal(failures.length, calls);
+    for (const cause of failures) assert.equal(cause, error);
+  });
+}
+
+test('late worker traffic after lock loss and eviction cannot affect a reused ID', async (t) => {
+  const name = queueName();
+  const producer = await queueFor(t, name, undefined, {
+    attempts: 3,
+    backoff: 0,
+    retention: { completed: { age: 3600, count: 0 } },
+  });
+  const relay = await redisRelay(t);
+  const entered = gate();
+  const finish = gate();
+  const options = { lockDuration: 600, stalledInterval: 150 };
+  let calls = 0;
+  const old = await createQueue(
+    name,
+    relay.connection,
+    {
+      handler: {
+        provide: 'handler',
+        useValue: {
+          async run() {
+            if (++calls === 1) throw new Error('Retry');
+            relay.hold();
+            entered.open();
+            await finish.wait;
+            return 'stale';
+          },
+        },
+      },
+      options,
+    },
+    { commandTimeoutMs: 5_000 },
+  );
+  let close;
+  try {
+    await eventually(() => producer.enqueue(jobId, 'demo', { version: 1 }));
+    await bounded(entered.wait, 'Missing retry');
+    close = old.app.close();
+    const recovered = [];
+    const replacement = await createQueue(name, connection, {
+      handler: {
+        provide: 'handler',
+        useValue: {
+          async run({ data }) {
+            recovered.push(data.version);
+            return 'recovered';
+          },
+        },
+      },
+      options,
+    });
+    try {
+      await eventually(
+        async () => assert.equal(await producer.getOutcome(jobId), null),
+        5_000,
+      );
+      assert.deepEqual(recovered, [1]);
+    } finally {
+      await replacement.app.close();
+    }
+    await producer.enqueue(jobId, 'demo', { version: 2 });
+    assert.equal((await old.jobs.worker.client).status, 'ready');
+  } finally {
+    relay.release();
+    finish.open();
+    await bounded(close ?? old.app.close(), 'Old worker did not close');
+  }
+  assert.equal(calls, 2);
+  const waiting = await producer.getOutcome(jobId);
+  assert.equal(waiting.state, 'waiting');
+  assert.equal(waiting.attemptsStarted, 0);
+  assert.equal(waiting.attemptsMade, 0);
+  const progress = (await producer.queue.getJob(`yalc.${jobId}`)).progress;
+  const deliveries = [];
+  await queueFor(t, name, async ({ data }) => deliveries.push(data.version));
+  await eventually(async () => {
+    const job = await producer.getOutcome(jobId);
+    assert.ok(!job || job.state === 'failed');
+  }, 5_000);
+  assert.equal(progress, 0);
+  assert.deepEqual(deliveries, [2]);
+  assert.equal(await producer.getOutcome(jobId), null);
+});
+
+test('Redis accepted an enqueue whose reply never reached the producer', async (t) => {
+  const name = queueName();
+  const observer = await queueFor(t, name);
+  const relay = await redisRelay(t);
+  const { app, jobs } = await createQueue(name, relay.connection);
   t.after(() => app.close());
   await eventually(async () =>
     assert.equal(await jobs.getOutcome(jobId), null),
   );
-  dropReplies = true;
+  relay.drop();
   const unconfirmed = assert.rejects(jobs.enqueue(jobId, 'demo', {}), {
     name: 'BullMqEnqueueUnconfirmedError',
     jobId,
@@ -484,9 +673,8 @@ test('Redis accepted an enqueue whose reply never reached the producer', async (
   await eventually(async () =>
     assert.equal((await observer.getOutcome(jobId))?.state, 'waiting'),
   );
-  for (const socket of sockets) socket.destroy();
+  relay.reconnect();
   await unconfirmed;
-  dropReplies = false;
   assert.deepEqual(await eventually(() => jobs.enqueue(jobId, 'demo', {})), {
     id: jobId,
   });
@@ -665,7 +853,6 @@ function workerFor(name, concurrency, run) {
       concurrency,
       lockDuration: 1_000,
       stalledInterval: 250,
-      maxStalledCount: 0,
     },
   });
 }
@@ -677,11 +864,7 @@ async function verifyReplacement(name, producer, concurrency) {
     return 'replacement';
   });
   try {
-    const outcome = await eventually(async () => {
-      const job = await producer.getOutcome(jobId);
-      assert.ok(['completed', 'failed'].includes(job?.state));
-      return job;
-    }, 5_000);
+    const outcome = await terminal(producer);
     assert.equal(outcome.state, 'completed', outcome.failureReason);
     assert.equal(outcome.result, 'replacement');
     assert.equal(outcome.attemptsMade, 1);
@@ -717,6 +900,7 @@ for (const concurrency of [1, 2]) {
         });
       }
       const paused = once(jobs.worker, 'paused');
+      const closed = once(jobs.worker, 'closed');
       close = app.close();
       await bounded(paused, 'Missing pause');
       await sleep(100);
@@ -726,6 +910,7 @@ for (const concurrency of [1, 2]) {
       assert.deepEqual(calls, ['first']);
       finish.open();
       await bounded(close, 'Close waited for the late job');
+      await bounded(closed, 'Worker did not close');
       assert.equal((await producer.getOutcome('first')).result, 'settled');
       assert.equal((await producer.getOutcome(jobId)).state, 'waiting');
       assert.deepEqual(calls, ['first']);
@@ -840,7 +1025,7 @@ for (const concurrency of [1, 2]) {
         const paused = once(worker, 'paused');
         close = app.close();
         await bounded(paused, 'Missing pause');
-        if (outage !== 'none') await bounded(close, 'Offline close hung');
+        if (outage === 'all') await bounded(close, 'Offline close hung');
         held.open();
         await bounded(close, 'Close hung after release');
         await eventually(() => assert.equal(worker.isRunning(), false));
@@ -936,24 +1121,89 @@ for (const concurrency of [1, 2]) {
   });
 }
 
-test('zero stalled allowance still fails a handler that crashed after entry', async (t) => {
+test('zero or invalid stalled allowance fails before opening Redis connections', (t) => {
+  const connect = t.mock.method(net.Socket.prototype, 'connect');
+  for (const maxStalledCount of [0, -1, 0.5, NaN]) {
+    assert.throws(
+      () =>
+        new YalcBullMqQueue(
+          { queue: queueName(), connection },
+          { run: async () => {} },
+          { maxStalledCount },
+        ),
+      BullMqInvalidStalledCountError,
+    );
+  }
+  assert.equal(connect.mock.callCount(), 0);
+});
+
+test('BullMQ fails a second lost lock at the default stalled limit', async (t) => {
   const name = queueName();
   const producer = await queueFor(t, name);
-  const first = await startWorker(t, name);
-  const effect = once(first.child, 'message', {
-    signal: AbortSignal.timeout(10_000),
-  });
   await eventually(() => producer.enqueue(jobId, 'demo', {}));
-  assert.equal((await effect)[0], 'effect-applied');
-  first.child.kill('SIGKILL');
-  await first.exit;
+  for (const claim of [1, 2]) {
+    const entered = gate();
+    const finish = gate();
+    const { app, jobs } = await workerFor(
+      name,
+      1,
+      async ({ attemptsStarted }) => {
+        entered.open(attemptsStarted);
+        await finish.wait;
+      },
+    );
+    try {
+      assert.equal(await bounded(entered.wait, 'Missing claim', 5_000), claim);
+      const client = await jobs.worker.client;
+      const end = once(client, 'end');
+      client.disconnect();
+      await end;
+      await bounded(app.close(), 'Offline close hung');
+    } finally {
+      finish.open();
+      await app.close();
+    }
+  }
   const calls = [];
-  const { app } = await workerFor(name, 2, async ({ id }) => calls.push(id));
+  const { app } = await workerFor(name, 1, async ({ id }) => calls.push(id));
   try {
-    const job = await status(producer, 'failed');
+    const job = await terminal(producer);
+    assert.equal(job.state, 'failed');
     assert.match(job.failureReason, /stalled/);
     assert.deepEqual(calls, []);
   } finally {
     await app.close();
   }
+});
+
+test('shutdown bounds a lost claim reply on a silent Redis connection', async (t) => {
+  const name = queueName();
+  const producer = await queueFor(t, name);
+  const relay = await redisRelay(t);
+  const calls = [];
+  const { app, jobs } = await createQueue(name, relay.connection, {
+    handler: {
+      provide: 'handler',
+      useValue: { run: async ({ id }) => calls.push(id) },
+    },
+    options: { concurrency: 7, lockDuration: 600, stalledInterval: 150 },
+  });
+  let close;
+  try {
+    await jobs.worker.waitUntilReady();
+    const client = await producer.queue.client;
+    await eventually(async () => {
+      assert.match(await client.info('clients'), /blocked_clients:1\b/);
+    });
+    relay.dropClaim();
+    await producer.enqueue(jobId, 'demo', {});
+    await status(producer, 'active');
+    close = app.close();
+    await bounded(close, 'Cannot close on a silent socket', 4_000);
+    assert.deepEqual(calls, []);
+  } finally {
+    relay.reconnect();
+    await (close ?? app.close());
+  }
+  await verifyReplacement(name, producer, 7);
 });
