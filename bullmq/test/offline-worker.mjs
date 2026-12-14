@@ -25,6 +25,21 @@ for (const concurrency of [1, 2]) {
   await ready.jobs.onModuleDestroy();
   await ready.app.close();
 
+  // Drop both sockets as the first fetch starts. Its connection retry
+  // must be cancelled even if no rate-limit controller exists yet.
+  const lost = await start('lost', concurrency, async () => assert.fail());
+  const worker = lost.jobs.worker;
+  const clients = [await worker.waitUntilReady(), await worker.client];
+  await Promise.all(
+    clients.map(async (client) => {
+      const end = once(client, 'end');
+      client.disconnect();
+      await end;
+    }),
+  );
+  await lost.jobs.onModuleDestroy();
+  await lost.app.close();
+
   const { app, jobs } = await start('idle', concurrency, async () => 'done');
   const blocking = await jobs.worker.waitUntilReady();
   const completed = once(jobs.worker, 'completed');

@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import {
   Logger,
   type OnApplicationBootstrap,
@@ -149,6 +150,7 @@ return false
 // In that case drain only actual processing (including its terminal write)
 // and return any undispatched locks without waiting for the FIFO to wake up.
 class QueueWorker<Data, Result> extends Worker<Data, Result> {
+  private readonly retryDelay = new AbortController();
   private readonly claims = new Map<
     Job<Data, Result>,
     Promise<unknown> | undefined
@@ -157,6 +159,22 @@ class QueueWorker<Data, Result> extends Worker<Data, Result> {
   constructor(...args: ConstructorParameters<typeof Worker<Data, Result>>) {
     super(...args);
     this.on('active', (job) => this.claims.set(job, undefined));
+    this.once('closing', () => this.retryDelay.abort());
+  }
+
+  // BullMQ supplies no controller for an early fetch retry. Keep its
+  // normal retry interval, but release the timer when closing.
+  override async delay(
+    ms?: number,
+    controller?: Parameters<Worker['delay']>[1],
+  ) {
+    if (controller || !ms) return super.delay(ms, controller);
+    const { signal } = this.retryDelay;
+    try {
+      await sleep(ms, undefined, { signal });
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    }
   }
 
   override async processJob(
