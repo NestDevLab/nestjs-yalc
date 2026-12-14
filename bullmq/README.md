@@ -75,7 +75,13 @@ inside that handler if required.
 - **Acceptance.** `enqueue(id, name, data)` returns `{ id }` when Redis
   acknowledges submission. The receipt can refer to an existing job with
   the same queue and ID. IDs use letters, digits, dashes, or underscores
-  and cannot be all digits. A duplicate leaves the original payload intact.
+  and cannot be integers (including negative integers). Invalid IDs reject
+  with `TypeError` before submission or lookup. BullMQ queue keys such as
+  `meta` and `wait` are valid public IDs. The adapter prefixes every stored
+  ID with `yalc.` and returns the original ID in receipts, deliveries and
+  outcomes. Use a dedicated queue. Drain any earlier unprefixed jobs with
+  their original worker before switching to a fresh queue or prefix.
+  A duplicate leaves the original payload intact.
   Use the same ID only for the same intent. A producer command has a
   default 5-second timeout, configurable via `commandTimeoutMs`. The client
   rejects disconnected commands and disables automatic resending of
@@ -90,8 +96,15 @@ inside that handler if required.
   the stable ID atomically with the effect or using the destination's
   idempotency mechanism. If the destination cannot confirm a write,
   reconcile its outcome before trying the write again.
+- **Retries.** The default is three attempts with exponential backoff
+  starting at 1,000 ms. Set `backoff` to a nonnegative integer delay in
+  milliseconds for fixed backoff, or use `{ type, delay, jitter? }` with
+  `fixed` or `exponential` and optional jitter from 0 to 1. Unsupported
+  strategies and invalid values throw `BullMqInvalidBackoffError` before
+  opening Redis connections.
 - **Inspection.** `getOutcome(id)` reads state and job data in one atomic
-  Redis operation. The snapshot includes attempt counters, a result for a
+  Redis operation. List membership uses `LPOS` when available and falls
+  back to a list scan on servers without that command. The snapshot includes attempt counters, a result for a
   completed job, or a reason for a failed job. If retention removes a job
   and the ID is reused, the response represents one execution.
   An absent or evicted job returns `null`. Redis errors surface to the
@@ -106,7 +119,9 @@ inside that handler if required.
   business data when the two need to survive an interrupted handoff.
 - **Shutdown and Redis.** Enable Nest shutdown hooks for process signals.
   Closing the app waits for current work before closing worker and
-  producer connections. An external process deadline may interrupt this
+  producer connections. If the blocking client is offline, shutdown stops
+  reconnecting after active handlers settle. An unacknowledged result may
+  be redelivered. An external process deadline may interrupt this
   wait and allow stalled recovery. Use Redis persistence with a durability
   policy appropriate to the application, typically AOF, and
   `maxmemory-policy noeviction`. A Redis receipt reflects its configured
@@ -118,10 +133,11 @@ The queue uses an existing `YalcEventService` when the service is visible to
 the registration. Use a global event module or include the module exporting
 the service in `YalcBullMqModule.register({ imports: [...] })`. The service
 uses the application logger and emits `bullmq.connection.error`,
-`bullmq.job.stalled`, `bullmq.job.completed`, and `bullmq.job.failed`.
+`bullmq.worker.error` (other worker errors), `bullmq.job.stalled`,
+`bullmq.job.completed`, and `bullmq.job.failed`.
 The last event signals a definitive failure. A failed attempt with a retry
 still pending only contributes to the attempt metric. Diagnostics contain
-the queue name and, for connection errors, the connection role. A failing
+the queue name and, for connection and worker errors, the connection role. A failing
 listener has no effect on the worker or on responses to producers.
 
 An application that already configures Yalc EventManager and observability
@@ -199,7 +215,7 @@ loopback port, using its own storage with AOF and `appendfsync always`.
 It verifies an acknowledged duplicate, an accepted command with a lost
 reply, retry and permanent failure, retention, outage recovery and
 restart on the same storage, stalled takeover after a killed worker,
-and graceful shutdown. The test also checks Yalc events and logging and
+and graceful shutdown, including process exit during an outage. The test also checks Yalc events and logging and
 sends queue metrics through the application SDK to a loopback OTLP endpoint.
 The stalled case records a synthetic effect once
 by stable ID and observes two deliveries. The suite removes its

@@ -11,3 +11,7 @@ export class BullMqEnqueueUnconfirmedError extends Error {
 export class BullMqPermanentError extends Error {
   override readonly name = 'BullMqPermanentError';
 }
+
+export class BullMqInvalidBackoffError extends TypeError {
+  override readonly name = 'BullMqInvalidBackoffError';
+}

@@ -6,16 +6,18 @@ import {
 import type { YalcEventService } from '@nestjs-yalc/event-manager/event.service.js';
 import { metrics, type MeterProvider } from '@opentelemetry/api';
 import {
-  isRedisVersionLowerThan,
+  isNotConnectionError,
   Job,
   Queue,
   UnrecoverableError,
   Worker,
   type JobJsonRaw,
+  type RedisClient,
   type WorkerOptions,
 } from 'bullmq';
 import {
   BullMqEnqueueUnconfirmedError,
+  BullMqInvalidBackoffError,
   BullMqPermanentError,
 } from './bullmq.errors.js';
 import type {
@@ -49,7 +51,55 @@ function queueInstruments() {
   return instruments;
 }
 
-const outcomeCommand = 'yalcBullMqReadOutcomeV1';
+function normalizeBackoff(
+  backoff: BullMqQueueOptions['backoff'] = {
+    type: 'exponential',
+    delay: 1_000,
+  },
+) {
+  const strategy: Exclude<BullMqQueueOptions['backoff'], number | undefined> =
+    typeof backoff === 'number' ? { type: 'fixed', delay: backoff } : backoff;
+  if (
+    !strategy ||
+    (strategy.type !== 'fixed' && strategy.type !== 'exponential')
+  ) {
+    throw new BullMqInvalidBackoffError(
+      'Expected fixed or exponential backoff',
+    );
+  }
+  const { type, delay, jitter = 0 } = strategy;
+  if (
+    !Number.isSafeInteger(delay) ||
+    delay < 0 ||
+    !Number.isFinite(jitter) ||
+    jitter < 0 ||
+    jitter > 1
+  ) {
+    throw new BullMqInvalidBackoffError(
+      'Expected a nonnegative integer delay and jitter between 0 and 1',
+    );
+  }
+
+  return { type, delay, jitter };
+}
+
+// The separator is outside the public ID alphabet and BullMQ's queue keys.
+const jobPrefix = 'yalc.';
+
+function redisJobId(id: string) {
+  if (
+    typeof id !== 'string' ||
+    !/^[a-zA-Z0-9_-]+$/.test(id) ||
+    /^-?\d+$/.test(id)
+  ) {
+    throw new TypeError(
+      'Job ID must be alphanumeric, dash or underscore, and nonnumeric',
+    );
+  }
+  return jobPrefix + id;
+}
+
+const outcomeCommand = 'yalcBullMqReadOutcomeV2';
 const stateKeys = [
   'completed',
   'failed',
@@ -72,8 +122,11 @@ local function contains(key, index)
   if index <= 4 or index == 8 then
     return redis.call('ZSCORE', key, id)
   end
-  if ARGV[2] == '1' then
-    return redis.call('LPOS', key, id)
+  -- Offline startup skips INFO, so probe the command on the actual server.
+  local pos = redis.pcall('LPOS', key, id)
+  if type(pos) ~= 'table' or not pos.err then return pos end
+  if not string.find(string.lower(pos.err), 'unknown.*command') then
+    error(pos.err)
   end
   for _, candidate in ipairs(redis.call('LRANGE', key, 0, -1)) do
     if candidate == id then return true end
@@ -96,6 +149,8 @@ export class YalcBullMqQueue<Data, Result>
 {
   private readonly queue: Queue<Data, Result, string, Data, Result, string>;
   private readonly worker?: Worker<Data, Result>;
+  private blockingClient?: RedisClient;
+  private readonly running = new Set<Promise<Result>>();
   private readonly logger = new Logger(YalcBullMqQueue.name);
   private outcomeCommandRegistered = false;
 
@@ -116,6 +171,7 @@ export class YalcBullMqQueue<Data, Result>
       throw new RangeError('commandTimeoutMs must be a positive integer');
     }
 
+    const backoff = normalizeBackoff(options.backoff);
     this.queue = new Queue<Data, Result, string, Data, Result, string>(
       options.queue,
       {
@@ -133,7 +189,7 @@ export class YalcBullMqQueue<Data, Result>
         },
         defaultJobOptions: {
           attempts,
-          backoff: options.backoff ?? { type: 'exponential', delay: 1_000 },
+          backoff,
           removeOnComplete: options.retention?.completed ?? {
             age: 3_600,
             count: 1_000,
@@ -152,15 +208,23 @@ export class YalcBullMqQueue<Data, Result>
       this.worker = new Worker<Data, Result>(
         options.queue,
         async (job) => {
+          if (!job.id?.startsWith(jobPrefix)) {
+            throw new UnrecoverableError('Expected a Yalc queue job ID');
+          }
+          const id = job.id.slice(jobPrefix.length);
           const startedAt = performance.now();
           const { queueAge, duration } = queueInstruments();
           queueAge.record(Math.max(0, Date.now() - job.timestamp), attributes);
-          try {
-            return await handler.run({
-              id: job.id!,
+          const task = Promise.resolve().then(() =>
+            handler.run({
+              id,
               data: job.data,
               attemptsStarted: job.attemptsStarted,
-            });
+            }),
+          );
+          this.running.add(task);
+          try {
+            return await task;
           } catch (error) {
             if (error instanceof BullMqPermanentError) {
               throw new UnrecoverableError(error.message);
@@ -169,6 +233,7 @@ export class YalcBullMqQueue<Data, Result>
               ? error
               : new Error('Job handler failed');
           } finally {
+            this.running.delete(task);
             duration.record(performance.now() - startedAt, attributes);
           }
         },
@@ -179,7 +244,7 @@ export class YalcBullMqQueue<Data, Result>
           connection: { ...options.connection, maxRetriesPerRequest: null },
         },
       );
-      this.worker.on('error', () => this.logConnectionError('worker'));
+      this.worker.on('error', (error) => this.logWorkerError(error));
       this.worker.on('completed', () => {
         queueInstruments().outcomes.add(1, {
           ...attributes,
@@ -208,9 +273,17 @@ export class YalcBullMqQueue<Data, Result>
   }
 
   onApplicationBootstrap() {
-    void this.worker?.run().catch(() => {
-      this.logConnectionError('worker');
-    });
+    // waitUntilReady exposes the dedicated blocking client. Never await
+    // initial connectivity during Nest startup or shutdown.
+    void this.worker?.waitUntilReady().then(
+      (client) => {
+        this.blockingClient = client;
+      },
+      () => undefined, // run() reports initialization errors.
+    );
+    void this.worker
+      ?.run()
+      .catch((error: unknown) => this.logWorkerError(error));
   }
 
   async enqueue(
@@ -218,14 +291,9 @@ export class YalcBullMqQueue<Data, Result>
     name: string,
     data: Data,
   ): Promise<BullMqEnqueueReceipt> {
-    if (!/^[a-zA-Z0-9_-]+$/.test(id) || /^\d+$/.test(id)) {
-      throw new TypeError(
-        'Job ID must be alphanumeric, dash or underscore, and nonnumeric',
-      );
-    }
-
+    const jobId = redisJobId(id);
     try {
-      await this.queue.add(name, data, { jobId: id });
+      await this.queue.add(name, data, { jobId });
       return { id };
     } catch (error) {
       throw new BullMqEnqueueUnconfirmedError(id, error);
@@ -233,6 +301,7 @@ export class YalcBullMqQueue<Data, Result>
   }
 
   async getOutcome(id: string): Promise<BullMqJobOutcome<Result> | null> {
+    const jobId = redisJobId(id);
     const client = await this.queue.client;
     if (!this.outcomeCommandRegistered) {
       client.defineCommand(outcomeCommand, {
@@ -241,16 +310,10 @@ export class YalcBullMqQueue<Data, Result>
       });
       this.outcomeCommandRegistered = true;
     }
-    const supportsListPosition = !isRedisVersionLowerThan(
-      this.queue.redisVersion,
-      '6.0.6',
-      this.queue.databaseType,
-    );
     const snapshot = (await client.runCommand(outcomeCommand, [
       ...stateKeys.map((key) => this.queue.toKey(key)),
-      this.queue.toKey(id),
-      id,
-      supportsListPosition ? '1' : '0',
+      this.queue.toKey(jobId),
+      jobId,
     ])) as [BullMqJobOutcome<Result>['state'], string[]] | null;
     if (!snapshot) return null;
 
@@ -262,7 +325,7 @@ export class YalcBullMqQueue<Data, Result>
     const job = Job.fromJSON<Data, Result>(
       this.queue,
       fields as unknown as JobJsonRaw,
-      id,
+      jobId,
     );
     return {
       id,
@@ -275,22 +338,37 @@ export class YalcBullMqQueue<Data, Result>
   }
 
   async onModuleDestroy() {
+    let offline = false;
     try {
-      await this.worker?.close();
+      if (!this.worker) return;
+      await this.worker.pause(true);
+      await Promise.allSettled(this.running);
+      // A socketless reconnect may never emit the end event awaited by
+      // graceful close. Choose force before close() caches its first promise.
+      offline = this.blockingClient?.status !== 'ready';
+      await this.worker.close(offline);
     } finally {
-      await this.closeProducer();
+      await this.closeProducer(offline);
     }
   }
 
-  private async closeProducer() {
+  private async closeProducer(offline: boolean) {
     const client = await this.queue.client;
     try {
-      if (client.status === 'ready') await this.queue.close();
+      if (!offline && client.status === 'ready') await this.queue.close();
     } catch (error) {
       if (client.status === 'ready') throw error;
     } finally {
       // Stop an offline producer without awaiting an event from its socket.
       client.disconnect();
+    }
+  }
+
+  private logWorkerError(error: unknown) {
+    if (error instanceof Error && !isNotConnectionError(error)) {
+      this.logConnectionError('worker');
+    } else {
+      void this.report('bullmq.worker.error', 'warn', 'worker');
     }
   }
 

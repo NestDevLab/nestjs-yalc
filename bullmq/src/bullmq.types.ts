@@ -1,5 +1,5 @@
 import type { ModuleMetadata, Provider } from '@nestjs/common';
-import type { Job, JobsOptions, RedisOptions, WorkerOptions } from 'bullmq';
+import type { Job, RedisOptions, WorkerOptions } from 'bullmq';
 
 export interface BullMqDelivery<Data> {
   readonly id: string;
@@ -20,7 +20,9 @@ export interface BullMqQueueOptions {
   prefix?: string;
   commandTimeoutMs?: number;
   attempts?: number;
-  backoff?: JobsOptions['backoff'];
+  backoff?:
+    | number
+    | { type: 'fixed' | 'exponential'; delay: number; jitter?: number };
   retention?: {
     completed: { age: number; count: number };
     failed: { age: number; count: number };

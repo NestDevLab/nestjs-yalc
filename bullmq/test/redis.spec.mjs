@@ -12,7 +12,9 @@ import { after, before, test } from 'node:test';
 import { ObservabilityModule } from '@nestjs-yalc/observability';
 import {
   BullMqEnqueueUnconfirmedError,
+  BullMqInvalidBackoffError,
   BullMqPermanentError,
+  YalcBullMqQueue,
 } from '../../var/dist/bullmq/src/index.js';
 import { createQueue, diagnostics } from './nest-app.mjs';
 
@@ -145,6 +147,109 @@ test('producer-only acceptance and duplicate stable ID execute only the original
   );
   assert.equal((await status(producer, 'completed')).attemptsStarted, 1);
   assert.deepEqual(invocations, ['original']);
+});
+
+test('queue keys and public IDs occupy separate namespaces', async (t) => {
+  const name = queueName();
+  const producer = await queueFor(t, name);
+  const ids = [...Object.keys(producer.queue.keys).filter(Boolean), 'normal-1'];
+  await eventually(() => producer.getOutcome('missing'));
+  for (const id of ['-1', '-123', '123', 'yalc.meta']) {
+    await assert.rejects(producer.enqueue(id, 'demo', {}), TypeError);
+    await assert.rejects(producer.getOutcome(id), TypeError);
+  }
+  for (const id of ids) {
+    assert.deepEqual(await producer.enqueue(id, 'demo', {}), { id });
+    assert.equal((await producer.getOutcome(id))?.state, 'waiting', id);
+  }
+  const deliveries = [];
+  await queueFor(t, name, async ({ id }) => {
+    deliveries.push(id);
+    return id;
+  });
+  await eventually(async () =>
+    assert.equal((await producer.getOutcome('normal-1'))?.state, 'completed'),
+  );
+  for (const id of ids) {
+    const outcome = await producer.getOutcome(id);
+    assert.equal(outcome.id, id);
+    assert.equal(outcome.result, id);
+  }
+  assert.deepEqual(deliveries, ids);
+});
+
+test('outcome misses use LPOS without copying whole lists on Redis 7', async (t) => {
+  const jobs = await queueFor(t, queueName());
+  await eventually(() => jobs.enqueue(jobId, 'demo', {}));
+  const client = await jobs.queue.client;
+  const stats = async () => {
+    const info = await client.info('commandstats');
+    return ['lpos', 'lrange'].map((command) =>
+      Number(
+        info.match(new RegExp(`cmdstat_${command}:calls=([0-9]+)`))?.[1] ?? 0,
+      ),
+    );
+  };
+  const [positions, ranges] = await stats();
+  assert.equal(await jobs.getOutcome('missing'), null);
+  assert.deepEqual(await stats(), [positions + 3, ranges]);
+});
+
+test('invalid backoff fails before opening a producer or worker connection', (t) => {
+  const connect = t.mock.method(net.Socket.prototype, 'connect');
+  for (const backoff of [
+    { type: 'custom', delay: 20 },
+    { type: 'fixed', delay: -1 },
+    { type: 'exponential', delay: 20, jitter: 2 },
+    { type: 'fixed' },
+    NaN,
+    null,
+  ]) {
+    assert.throws(
+      () => new YalcBullMqQueue(
+        { queue: queueName(), connection, backoff },
+        { run: async () => {} },
+      ),
+      BullMqInvalidBackoffError,
+    );
+  }
+  assert.equal(connect.mock.callCount(), 0);
+});
+
+test('supported strategies exhaust three attempts with one definitive failure', async (t) => {
+  for (const backoff of [
+    20,
+    { type: 'fixed', delay: 20 },
+    { type: 'exponential', delay: 20 },
+  ]) {
+    const shared = diagnostics();
+    const events = [];
+    shared.emitter.onAny((event) => events.push(event));
+    let calls = 0;
+    const jobs = await queueFor(
+      t,
+      queueName(),
+      async () => {
+        calls++;
+        throw new Error('Handler failure');
+      },
+      { attempts: 3, backoff, imports: [shared.module] },
+    );
+    await eventually(() => jobs.enqueue(jobId, 'demo', {}));
+    assert.deepEqual(await status(jobs, 'failed'), {
+      id: jobId,
+      state: 'failed',
+      attemptsStarted: 3,
+      attemptsMade: 3,
+      failureReason: 'Handler failure',
+    });
+    assert.equal(calls, 3);
+    await eventually(() => assert.deepEqual(events, ['bullmq.job.failed']));
+    jobs.worker.emit('error', new Error('Worker error'));
+    await eventually(() =>
+      assert.deepEqual(events, ['bullmq.job.failed', 'bullmq.worker.error']),
+    );
+  }
 });
 
 test('transient failure retries with backoff and exposes the final outcome', async (t) => {
@@ -502,6 +607,40 @@ test('a SIGKILL after the effect causes stalled redelivery without a second effe
   );
   replacement.child.send('shutdown');
   assert.deepEqual(await replacement.exit, [0, null]);
+});
+
+test('an idle worker closes and exits while Redis stays offline', async () => {
+  const child = fork(
+    fileURLToPath(new URL('./offline-worker.mjs', import.meta.url)),
+    [queueName(), String(connection.port)],
+    { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] },
+  );
+  const exit = once(child, 'exit');
+  try {
+    const [ready] = await once(child, 'message', {
+      signal: AbortSignal.timeout(10_000),
+    });
+    assert.equal(ready, 'idle');
+    const messages = [];
+    child.on('message', (message) => messages.push(message));
+    await docker('stop', '--time', '5', container);
+    await eventually(() => assert.deepEqual(messages, ['closed']), 3_000);
+    assert.deepEqual(
+      await Promise.race([
+        exit,
+        sleep(8_000, undefined, { ref: false }).then(() =>
+          assert.fail('Worker retained open handles'),
+        ),
+      ]),
+      [0, null],
+    );
+  } finally {
+    if (child.exitCode === null && child.signalCode === null)
+      child.kill('SIGKILL');
+    await exit;
+    await docker('start', container);
+    await redisReady();
+  }
 });
 
 test('Nest shutdown waits for an active handler to settle', async (t) => {
