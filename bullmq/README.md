@@ -56,7 +56,7 @@ class PreviewRequests {
       backoff: { type: "exponential", delay: 1_000 },
       worker: {
         handler: { provide: PreviewHandler, useClass: PreviewHandler },
-        options: { concurrency: 2 },
+        options: { concurrency: 1 },
       },
     }),
   ],
