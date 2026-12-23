@@ -98,10 +98,15 @@ function verifyArchive(dir, { filename, integrity }) {
   if (digest(readFileSync(file)) !== integrity)
     throw new Error(`Archive integrity mismatch for ${filename}`);
   const entries = execFileSync('tar', ['-tzf', file], { encoding: 'utf8' });
-  if (
-    entries.split('\n').some((entry) => entry.split('/').includes('__tests__'))
-  )
-    throw new Error(`Archive ${filename} contains a __tests__ path.`);
+  const testPath = entries
+    .split('\n')
+    .find((entry) =>
+      /(^|\/)(__tests__|__mocks__|__fixtures?__|fixtures?)(\/|$)/i.test(entry),
+    );
+  if (testPath)
+    throw new Error(
+      `Archive ${filename} contains a test-only path: ${testPath}`,
+    );
   return file;
 }
 

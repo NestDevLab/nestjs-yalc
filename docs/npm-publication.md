@@ -48,10 +48,11 @@ A green push preview checks collisions for the proposed post-Changesets
 versions. The versions committed before the version PR may still collide.
 Manual and tag releases use the versions committed at their selected SHA.
 
-The production build excludes `__tests__` directories. The publication plan
-rejects any archive containing a `__tests__` path component, including on
-staged reuse. Block CrudGen 1.5.1 until its packed archive is free of
-`src/__tests__/fixtures`. Check the archive again after any rebuild.
+The production build excludes `__tests__` and `__mocks__` directories.
+CrudGen 1.5.1 now packs without `src/__tests__/fixtures`. To prevent a
+recurrence, the publication plan checks the actual tar entries, including
+on staged reuse. It rejects whole path segments named `__tests__`, `__mocks__`,
+`fixture`, `fixtures`, `__fixture__` or `__fixtures__`, regardless of case.
 
 ## Release commands
 

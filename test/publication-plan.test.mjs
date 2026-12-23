@@ -40,8 +40,8 @@ function fixture(t, overrides = {}) {
       const path = join(args.at(-1), filename);
       writeFileSync(join(root, 'package/package.json'), JSON.stringify(pkg));
       const paths = ['package/package.json'];
-      if (overrides.withTests === dir) {
-        const tests = 'package/src/__tests__/fixtures';
+      if (overrides.extraPath && dir === 'crud-gen') {
+        const tests = 'package/src/' + overrides.extraPath;
         mkdirSync(join(root, tests), { recursive: true });
         writeFileSync(join(root, tests, 'sample.js'), 'export {};');
         paths.push(tests);
@@ -350,12 +350,32 @@ test('a registry disappearance cannot widen a staged publication plan', (t) => {
   assert.ok(!f.calls.some(([, cmd]) => cmd === 'publish'));
 });
 
-test('test fixtures in the archive block the whole batch even when pack metadata omits them', (t) => {
-  const f = fixture(t, { withTests: 'crud-gen' });
-  assert.throws(
-    () => f.run([...live, '--dry-run', '--stage', f.stage]),
-    /crud-gen.*__tests__/,
-  );
-  assert.throws(() => f.run(live), /crud-gen.*__tests__/);
-  assert.ok(!f.calls.some(([, cmd]) => cmd === 'publish'));
+for (const extraPath of [
+  '__tests__/fixtures',
+  '__TeStS__',
+  '__mocks__',
+  'nested/__MOCKS__',
+  'fixtures',
+  'Fixture',
+  '__fixtures__',
+  'nested/__FiXtUrE__',
+]) {
+  test(`rejects ${extraPath} in the archive even when pack metadata omits it`, (t) => {
+    const f = fixture(t, { extraPath });
+    const blocked = /crud-gen.*test-only path/;
+    assert.throws(
+      () => f.run([...live, '--dry-run', '--stage', f.stage]),
+      blocked,
+    );
+    assert.throws(() => f.run(live), blocked);
+    assert.ok(!f.calls.some(([, cmd]) => cmd === 'publish'));
+  });
+}
+
+test('allows production segments that only contain a test directory name', (t) => {
+  const f = fixture(t, {
+    extraPath: 'fixture-tools/my__tests__/__mocks__-api',
+  });
+  f.run([...live, '--dry-run']);
+  assert.equal(f.output.length, 2);
 });
