@@ -7,12 +7,14 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   checkExceptions,
-  committedBaseline,
-  exceptionsPath,
   graphReport,
   scanWorkspaces,
   summarize,
 } from '../scripts/package-graph.mjs';
+import {
+  committedBaseline,
+  exceptionsPath,
+} from '../scripts/package-graph-baseline.mjs';
 import { checkExports, snapshotExports } from '../scripts/package-exports.mjs';
 
 const a = '@nestjs-yalc/a';

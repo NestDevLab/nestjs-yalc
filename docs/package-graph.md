@@ -15,8 +15,6 @@ standalone SQL and PostgreSQL helpers independent of Nest and other YALC
 packages. The graph check enforces cycles and package boundaries today.
 Layer assignments describe the direction for refactoring.
 
-A PR that touches the check scripts, the exception lists or .github says so at the top of its description; its reviewer runs the checks taken from dev, not the PR's version
-
 ## Run locally
 
 Use Node 24 and the locked dependencies. Both `npm run ci:checks` and the
@@ -43,6 +41,12 @@ report. Tests can use development dependencies and fixtures outside
 the published runtime. Files under `src/test/` and `src/tests/` otherwise
 count as production.
 
+## Reviewing changes to the checks
+
+Flag changes to check scripts, exception lists or `.github` at the top of
+the PR description. Reviewers run the checks from `dev` against the proposed
+changes and review edits to the checks separately.
+
 ## Remove exceptions as dependencies change
 
 Each entry in `scripts/package-graph-exceptions.json` identifies one edge
@@ -58,6 +62,12 @@ the committed list from the pull request base or pre-push commit via
 falling back to `HEAD` when the remote branch is absent. A base predating
 the list accepts only the original set of keys pinned by its digest.
 Pull requests fail if the resolved base is HEAD.
+
+**Bootstrap follow-up.** Once this PR has merged and `dev` contains
+`scripts/package-graph-exceptions.json`, remove the pinned digest and
+bootstrap fallback from `scripts/package-graph-baseline.mjs`. Make a missing
+exception file in the selected base a hard failure and update the regression
+test to require that failure.
 
 ## Export compatibility
 

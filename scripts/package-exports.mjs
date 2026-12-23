@@ -61,6 +61,8 @@ function deepPaths(dir, pkg) {
   return [...paths].sort();
 }
 
+const opaqueStarPrefix = "* from '";
+
 // ESM omits ambiguous star exports. TypeScript's getExportsOfModule
 // keeps the first such symbol, so compare the actual binding identities.
 function starBindings(checker, symbol, packages, ancestors = new Set()) {
@@ -84,7 +86,7 @@ function starBindings(checker, symbol, packages, ancestors = new Set()) {
       !name.startsWith('.') &&
       !packages.has(getPackageDependencyName(name))
     ) {
-      const opaque = `* from '${name}'`;
+      const opaque = `${opaqueStarPrefix}${name}'`;
       bindings.set(opaque, opaque);
       continue;
     }
@@ -128,10 +130,14 @@ function declarationExports(entries, packages) {
       ts.resolveModuleName(name, path.join(dir, 'index.d.ts'), options, host)
         .resolvedModule,
     names(bindings, checker, symbol) {
-      // TypeScript enumerates the declared types but omits unresolved stars.
+      // TypeScript lists declared names, including type-only exports, but
+      // omits unresolved stars. We still walk starBindings to reject broken
+      // local re-exports and retain third-party stars through nested barrels.
       const names = checker.getExportsOfModule(symbol).map((item) => item.name);
       return names.concat(
-        [...bindings.keys()].filter((name) => name.startsWith("* from '")),
+        [...bindings.keys()].filter((name) =>
+          name.startsWith(opaqueStarPrefix),
+        ),
       );
     },
   });

@@ -2,10 +2,12 @@ import { execFileSync } from 'node:child_process';
 import {
   checkExceptions,
   scanWorkspaces,
-  committedBaseline,
-  exceptionsPath,
   graphReport,
 } from './package-graph.mjs';
+import {
+  committedBaseline,
+  exceptionsPath,
+} from './package-graph-baseline.mjs';
 import { checkExports, snapshotExports } from './package-exports.mjs';
 import { readJson, repoRoot } from './public-package-manifest.mjs';
 import fs from 'node:fs';
