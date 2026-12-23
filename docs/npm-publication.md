@@ -61,24 +61,29 @@ Preview which generated packages would be published:
 npm run publish:dry-run
 ```
 
-The dry-run uses `--skip-existing`, matching the publish workflow retry
-behavior. If the current version is already published, the command skips that
-package instead of failing on npm's immutable-version guard.
+The preview checks each selected archive against the registry. A matching
+name and version with different SHA-512 integrity stops the whole batch,
+even with `--skip-existing`. Resolve the difference or bump the version.
+This check compares exact archive bytes, so use the reviewed tarballs for
+retries. Only identical published versions can be skipped. Without
+`--skip-existing` even an identical version stops publication. Missing or
+unreadable integrity also stops the run. Both npm's `E404` and the older
+`404 Not Found` indicate an absent version.
 
-For a selective run, give the complete list of short or scoped package names.
-The script validates every name and preserves dependency order. It never adds
-dependencies or dependents. Include any required new versions explicitly.
-Empty, duplicate or unknown entries stop the run before publishing.
+Supply short or scoped names and optionally pin each exact version. Pins
+must match the build. Empty, duplicate or unknown entries and version ranges
+are rejected. Selection preserves dependency order and never adds packages.
 
 ```bash
-npm run publish:dry-run -- --only database,crud-gen
+npm run publish:dry-run -- --only database@1.3.5,@nestjs-yalc/crud-gen@1.5.1
 ```
 
-The preview uses `npm pack --dry-run --json --ignore-scripts` to print each
-selected name, version and file count. It never invokes the publish command.
-For an approved publication, pass the same list and skip policy to
-`npm run publish:public:ci -- --only database,crud-gen` in the trusted workflow.
-Omitting `--only` on the CLI retains the full distribution as the target.
+A dry run without a selector previews all packages. Live publication requires
+exactly one of `--only`, `--release-tag` or `--all`. Only use `--all` after
+reviewing every package, including first publications. The workflow never
+supplies `--all`. The selector runs `npm pack --json --ignore-scripts` once
+per selected package and verifies each archive before any registry write.
+The preview prints names, versions, file counts and integrity values.
 
 Run the public-package smoke test against local tarballs:
 
@@ -89,11 +94,10 @@ npm run smoke:public:tarball
 Publish every generated package publicly:
 
 ```bash
-npm run publish:public
+npm run publish:public -- --all
 ```
 
-The publish script runs from each `var/dist/*` package directory and uses
-`npm publish --access public`.
+The script publishes the verified tarball path with lifecycle scripts disabled.
 
 After publishing, run the same smoke test against the npm registry:
 
@@ -124,9 +128,16 @@ permission and runs the same release gates as the manual process:
 - `npm run publish:dry-run`
 - `npm run smoke:public:tarball`
 
-Only the separately gated publication job receives the `npm` environment and
-`id-token: write`; it rebuilds the already validated commit, publishes with
-provenance, and runs `npm run smoke:public:registry`.
+Validation uses `--dry-run --stage <new-directory>` to retain archives and
+a plan. Publication downloads the same run's artifact by ID and uses
+`--stage <directory> --from-stage <plan-integrity>`. It verifies the plan
+digest from the validation job, each archive, the package identity inside
+each tarball (using `tar`) and current registry integrity before publishing
+with provenance. There is no second build. Separate workflow dispatches
+produce separate artifacts. Check their digests before approving publication.
+Only the publication job requests the `npm` environment and `id-token: write`.
+An environment name alone provides no approval gate. Configure deployment
+restrictions and required reviewers separately.
 
 The workflow has three entrypoints:
 
@@ -134,19 +145,19 @@ The workflow has three entrypoints:
   workflow changes: validation only; it can never reach npm publication.
 - `release.published` requires a root `release-packages.json` committed before tagging.
   For example, for tag `v2.0.1` use
-  `{"tag":"v2.0.1","packages":["database","crud-gen"]}`.
+  `{"tag":"v2.0.1","packages":["database@1.3.5","crud-gen@1.5.1"]}`.
   Preview with `npm run publish:dry-run -- --release-tag v2.0.1`.
   Validation and publication both reject missing or malformed manifests, a
   different tag, an empty list, duplicate names or unknown packages. Each
   release needs its own review of the tag and selection.
 - `workflow_dispatch` validates by default. Set `only` to preview a selection.
   Manual publication requires both `publish = true` and a nonempty `only` list.
-  Both jobs pass that list to the same script.
+  Both jobs pass that list to the same script. Each manifest array element
+  specifies exactly one package.
 
 The publication job uses `--skip-existing` for release runs and manual runs by
-default. This makes the job safe to retry after npm propagation delays or a
-partially completed publish: package versions that already exist are skipped,
-and missing package versions are still published.
+default. The script rechecks registry integrity on every retry. A dry run on
+`dev` fails if a published version differs from the current build.
 
 Preferred authentication is npm Trusted Publishing with GitHub OIDC. Configure
 each published package under the `@nestjs-yalc` scope with this trusted
@@ -160,11 +171,8 @@ Environment: npm
 
 The publication job requests `id-token: write` and publishes with
 `--provenance`, so no long-lived npm token is required once Trusted Publishing
-is configured. If a new package must be published before npm allows Trusted
-Publishing to be configured, use a short-lived granular npm token with
-read/write access to `@nestjs-yalc`, enable bypass 2FA, store it as the
-`NPM_TOKEN` repository secret, publish once, then remove the secret after the
-package is converted to Trusted Publishing.
+is configured. Audit token fallback availability at environment, repository
+and organization scope before enabling publication.
 
 ## Versioning model
 
@@ -242,7 +250,7 @@ cycles honestly. npm accepts package metadata before every referenced version
 is present; the registry smoke runs only after the complete component has been
 published. For the first real public release, publish from a clean git state and
 verify that the npm user has publish rights for the `@nestjs-yalc` scope before
-running `npm run publish:public`.
+running `npm run publish:public -- --all`.
 
 If npm rejects a package because the version already exists, create or merge the
 next Changesets version PR and rebuild. npm package versions are immutable.

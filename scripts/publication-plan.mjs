@@ -1,46 +1,125 @@
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-
-function selection(only, packages) {
-  if (!only) return packages;
-  if (only.length !== 1) throw new Error('Specify --only once.');
-  const names = new Set();
-  for (const token of only[0].split(',')) {
-    const short = token.trim().replace(/^@nestjs-yalc\//, '');
-    const name = '@nestjs-yalc/' + short;
-    if (!short || !packages.some(({ pkg }) => pkg.name === name))
-      throw new Error(`Unknown or empty package in --only: "${token}"`);
-    if (names.has(name)) throw new Error(`Duplicate package: ${name}`);
-    names.add(name);
-  }
-  // The manifest supplies dependency order, regardless of command-line order.
-  return packages.filter(({ pkg }) => names.has(pkg.name));
-}
-
-function exists(npm, spec, dir) {
-  const { status, stdout, stderr } = npm(['view', spec, 'version'], dir);
-  if (status === 0 && stdout.trim() === spec.split('@').at(-1)) return true;
-  if (status !== 0 && /\bE404\b/.test(stdout + stderr)) return false;
-  throw new Error(`Unable to verify ${spec} on npm: ${stderr || stdout}`);
-}
 
 function packageList(values, readManifest) {
   const tags = values['release-tag'];
-  if (!tags) return values.only;
-  if (values.only || tags.length !== 1 || !tags[0].trim())
-    throw new Error('Specify one release tag without --only.');
-  const manifest = JSON.parse(readManifest());
-  if (
-    manifest?.tag !== tags[0] ||
-    !Array.isArray(manifest.packages) ||
-    !manifest.packages.length ||
-    manifest.packages.some(
-      (name) => typeof name !== 'string' || name.includes(','),
+  if ([tags, values.only, values.all].filter(Boolean).length > 1)
+    throw new Error('Choose exactly one of --only, --release-tag or --all.');
+  if (tags) {
+    if (tags.length !== 1 || !tags[0].trim())
+      throw new Error('Specify one release tag.');
+    const manifest = JSON.parse(readManifest());
+    if (
+      manifest?.tag !== tags[0] ||
+      !Array.isArray(manifest.packages) ||
+      !manifest.packages.length ||
+      manifest.packages.some(
+        (name) => typeof name !== 'string' || name.includes(','),
+      )
     )
-  )
+      throw new Error(
+        'Expected release-packages.json with the current tag and a package list.',
+      );
+    return manifest.packages;
+  }
+  if (values.only) {
+    if (values.only.length !== 1) throw new Error('Specify --only once.');
+    return values.only[0].split(',');
+  }
+  if (!values.all && !values['dry-run'])
     throw new Error(
-      'Expected release-packages.json with the current tag and a package list.',
+      'Publication requires --only, --release-tag or explicit --all.',
     );
-  return [manifest.packages.join(',')];
+}
+
+function selection(list, packages) {
+  if (!packages.length) throw new Error('Run npm run build first.');
+  if (!list) return packages;
+  const names = new Set();
+  for (const token of list) {
+    const [short, version, extra] = token
+      .trim()
+      .replace(/^@nestjs-yalc\//, '')
+      .split('@');
+    const name = '@nestjs-yalc/' + short;
+    const entry = packages.find(({ pkg }) => pkg.name === name);
+    if (!entry || extra !== undefined)
+      throw new Error(`Unknown or invalid package: "${token}"`);
+    if (version !== undefined && version !== entry.pkg.version)
+      throw new Error(`Expected ${token}, built ${name}@${entry.pkg.version}`);
+    if (names.has(name)) throw new Error(`Duplicate package: ${name}`);
+    names.add(name);
+  }
+  return packages.filter(({ pkg }) => names.has(pkg.name));
+}
+
+function registryIntegrity(npm, spec, dir) {
+  const { status, stdout, stderr } = npm(['view', spec, 'dist.integrity'], dir);
+  if (status === 0 && stdout.trim()) return stdout.trim();
+  if (status !== 0 && /\b(?:E404|404 Not Found)\b/i.test(stdout + stderr))
+    return null;
+  throw new Error(`Unable to verify ${spec} on npm: ${stderr || stdout}`);
+}
+
+const digest = (data) =>
+  'sha512-' + createHash('sha512').update(data).digest('base64');
+
+function pack(npm, dir, spec, destination) {
+  const result = npm(
+    ['pack', '--json', '--ignore-scripts', '--pack-destination', destination],
+    dir,
+  );
+  if (result.status !== 0)
+    throw new Error(`Cannot pack ${spec}: ${result.stderr}`);
+  const [tarball] = JSON.parse(result.stdout);
+  if (tarball.id !== spec || !Array.isArray(tarball.files))
+    throw new Error(`Unexpected pack result for ${spec}`);
+  return {
+    filename: tarball.filename,
+    integrity: tarball.integrity,
+    count: tarball.files.length,
+  };
+}
+
+function verifyArchive(dir, { filename, integrity }) {
+  if (typeof filename !== 'string' || !/^[a-zA-Z0-9_.+-]+\.tgz$/.test(filename))
+    throw new Error('Invalid archive filename.');
+  const file = join(dir, filename);
+  if (digest(readFileSync(file)) !== integrity)
+    throw new Error(`Archive integrity mismatch for ${filename}`);
+  return file;
+}
+
+function readStage(destination, expected) {
+  const data = readFileSync(join(destination, 'index.json'));
+  if (digest(data) !== expected)
+    throw new Error('Staged plan differs from validation.');
+  const entries = JSON.parse(data);
+  for (const { pkg, archive } of entries) {
+    const file = verifyArchive(destination, archive);
+    const actual = JSON.parse(
+      execFileSync('tar', ['-xOf', file, 'package/package.json'], {
+        encoding: 'utf8',
+      }),
+    );
+    if (
+      actual.name !== pkg.name ||
+      actual.version !== pkg.version ||
+      !actual.name.startsWith('@nestjs-yalc/')
+    )
+      throw new Error('Staged package identity mismatch.');
+  }
+  return entries;
 }
 
 export function publishPackages(args, packages, npm, log, readManifest) {
@@ -49,39 +128,91 @@ export function publishPackages(args, packages, npm, log, readManifest) {
     options: {
       'release-tag': { type: 'string', multiple: true },
       only: { type: 'string', multiple: true },
+      all: { type: 'boolean' },
       'dry-run': { type: 'boolean' },
       provenance: { type: 'boolean' },
       'skip-existing': { type: 'boolean' },
+      stage: { type: 'string' },
+      'from-stage': { type: 'string' },
     },
   });
-  if (!packages.length) throw new Error('Run npm run build first.');
-  const selected = selection(packageList(values, readManifest), packages);
+  const list = packageList(values, readManifest);
+  const preview = values['dry-run'];
+  const expected = values['from-stage'];
+  const staged = values.stage !== undefined;
+  if (
+    (staged && (!values.stage.trim() || (!preview && !expected))) ||
+    (expected !== undefined && (!expected || !staged || preview))
+  )
+    throw new Error(
+      'Use --stage with --dry-run or with --from-stage and a validation digest.',
+    );
+  const destination = staged
+    ? resolve(values.stage)
+    : mkdtempSync(join(tmpdir(), 'publication-'));
+  try {
+    if (expected) packages = readStage(destination, expected);
+    const selected = selection(list, packages);
+    if (staged && !expected) mkdirSync(destination);
+    const plan = prepare(selected, destination, values, npm, log);
+    execute(plan, destination, values, npm, log);
+  } finally {
+    if (!staged) rmSync(destination, { recursive: true, force: true });
+  }
+}
+
+function prepare(selected, destination, values, npm, log) {
+  const expected = values['from-stage'];
+  const archives = [];
   const plan = [];
-  for (const { pkg, dir, errors } of selected) {
+  for (const { pkg, dir, errors, archive, skipped } of selected) {
     const spec = `${pkg.name}@${pkg.version}`;
     if (errors.length) throw new Error([spec, ...errors].join('\n'));
-    if (values['skip-existing'] && exists(npm, spec, dir)) {
-      log(`Skipping ${spec} (already published)`);
+    const packed = expected ? archive : pack(npm, dir, spec, destination);
+    const file = verifyArchive(destination, packed);
+    const published = registryIntegrity(npm, spec, dir);
+    if (skipped && published === null)
+      throw new Error(
+        `${spec} was skipped during validation but is now missing.`,
+      );
+    archives.push({
+      pkg: { name: pkg.name, version: pkg.version },
+      errors: [],
+      archive: packed,
+      skipped: published !== null,
+    });
+    if (published !== null) {
+      if (published !== packed.integrity)
+        throw new Error(
+          `${spec} has different published content. Bump the version.`,
+        );
+      if (!values['skip-existing']) throw new Error(`${spec} already exists.`);
+      log(`Skipping ${spec} (identical content)`);
       continue;
     }
-    const pack = npm(['pack', '--dry-run', '--json', '--ignore-scripts'], dir);
-    if (pack.status !== 0)
-      throw new Error(`Cannot pack ${spec}: ${pack.stderr}`);
-    const [tarball] = JSON.parse(pack.stdout);
-    if (tarball.id !== spec || !Array.isArray(tarball.files))
-      throw new Error(`Unexpected pack result for ${spec}`);
-    plan.push({ spec, dir, count: tarball.files.length });
+    plan.push({ spec, dir, file, packed });
+  }
+  if (values.stage && values['dry-run']) {
+    const index = JSON.stringify(archives);
+    writeFileSync(join(destination, 'index.json'), index);
+    log('Plan integrity ' + digest(index));
   }
 
-  for (const { spec, dir, count } of plan) {
+  return plan;
+}
+
+function execute(plan, destination, values, npm, log) {
+  const preview = values['dry-run'];
+  for (const { spec, dir, file, packed } of plan) {
     log(
-      `${values['dry-run'] ? 'Would publish' : 'Publishing'} ${spec} (${count} files)`,
+      `${preview ? 'Would publish' : 'Publishing'} ${spec} (${packed.count} files) ${packed.integrity}`,
     );
-    if (values['dry-run']) continue;
-    const command = ['publish', '--access', 'public'];
+    if (preview) continue;
+    verifyArchive(destination, packed);
+    const command = ['publish', file, '--ignore-scripts', '--access', 'public'];
     if (values.provenance) command.push('--provenance');
-    const result = npm(command, dir);
-    if (result.status !== 0) throw new Error(`Publish failed for ${spec}`);
+    if (npm(command, dir).status !== 0)
+      throw new Error(`Publish failed for ${spec}`);
   }
   if (!plan.length) log('No packages to publish.');
 }

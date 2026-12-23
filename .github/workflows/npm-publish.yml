@@ -26,7 +26,7 @@ on:
         type: string
         default: ''
       skip-existing:
-        description: "Skip package versions that already exist on npm"
+        description: "Skip identical published archives only"
         required: true
         type: boolean
         default: true
@@ -52,6 +52,9 @@ env:
 jobs:
   validate:
     name: Validate public npm packages
+    outputs:
+      plan: ${{ steps.preview.outputs.plan }}
+      artifact: ${{ steps.archives.outputs.artifact-id }}
     runs-on: ubuntu-latest
 
     steps:
@@ -78,13 +81,15 @@ jobs:
         run: npm run pack:dry-run
 
       - name: Validate npm publish metadata
+        id: preview
+        shell: bash
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           ONLY: ${{ inputs.only }}
           MANUAL_PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
           SKIP_EXISTING: ${{ github.event_name != 'workflow_dispatch' || inputs['skip-existing'] }}
         run: |
-          args=(--dry-run)
+          args=(--dry-run --stage "$RUNNER_TEMP/publication")
           if [[ "$GITHUB_EVENT_NAME" == "release" ]]; then
             args+=(--release-tag "$RELEASE_TAG")
           elif [[ -n "$ONLY" || "$MANUAL_PUBLISH" == "true" ]]; then
@@ -94,9 +99,21 @@ jobs:
             args+=(--skip-existing)
           fi
           node ./scripts/publish-public-packages.mjs "${args[@]}"
+          digest=$(openssl dgst -sha512 -binary "$RUNNER_TEMP/publication/index.json" | openssl base64 -A)
+          echo "plan=sha512-$digest" >> "$GITHUB_OUTPUT"
 
       - name: Run tarball consumer smoke test
         run: npm run smoke:public:tarball
+
+      - name: Save validated publication archives
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        id: archives
+        uses: actions/upload-artifact@v4
+        with:
+          name: publication-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/publication/
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Validation-only summary
         if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.publish)
@@ -130,8 +147,12 @@ jobs:
       - name: Install dependencies
         run: npm ci --prefer-offline --no-audit
 
-      - name: Build public package distribution
-        run: npm run build
+      - name: Download validated publication archives
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.validate.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/publication
 
       - name: Configure npm token fallback
         env:
@@ -143,11 +164,12 @@ jobs:
 
       - name: Publish packages
         env:
+          PLAN: ${{ needs.validate.outputs.plan }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           ONLY: ${{ inputs.only }}
           SKIP_EXISTING: ${{ github.event_name == 'release' || inputs['skip-existing'] }}
         run: |
-          args=(--provenance)
+          args=(--provenance --stage "$RUNNER_TEMP/publication" --from-stage "${PLAN:?Missing validated plan}")
           if [[ "$GITHUB_EVENT_NAME" == "release" ]]; then
             args+=(--release-tag "$RELEASE_TAG")
           else
