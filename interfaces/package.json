@@ -6,6 +6,7 @@
   "main": "./dist/src/index.js",
   "exports": {
     ".": "./dist/src/index.js",
+    "./domain-error": "./dist/src/domain-error.js",
     "./*.js": "./dist/src/*.js",
     "./*": "./dist/src/*"
   },
