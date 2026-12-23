@@ -18,13 +18,21 @@ assert.deepEqual(
   baseline.runtime,
 );
 assert.deepEqual(Object.keys(await import('@nestjs-yalc/sql/pg')), baseline.pg);
-const program = ts.createProgram([entry, api, pgApi], {
+const outcomes = path.resolve('test/fixtures/sql-outcomes.mts');
+const program = ts.createProgram([entry, api, pgApi, outcomes], {
+  strict: true,
   module: ts.ModuleKind.NodeNext,
   moduleResolution: ts.ModuleResolutionKind.NodeNext,
   noEmit: true,
   types: [],
 });
 const checker = program.getTypeChecker();
+assert.deepEqual(
+  program
+    .getSemanticDiagnostics(program.getSourceFile(outcomes))
+    .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n')),
+  [],
+);
 for (const [file, names] of [
   [api, baseline.declarations],
   [pgApi, baseline.pg],

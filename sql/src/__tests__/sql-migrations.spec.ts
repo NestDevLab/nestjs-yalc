@@ -396,7 +396,7 @@ test('lock deadlines and state events bracket their durable transitions', async 
   const start = performance.now();
   const begin = jest.spyOn(f.dialect, 'begin');
   await migrationRunner(f.pool, f.dialect, opts, plan).run();
-  expect(acquire.mock.calls[0][2]).toBeGreaterThanOrEqual(start + 30000);
+  expect(acquire.mock.calls[0][2]).toBeGreaterThanOrEqual(start + 60000);
   expect(begin.mock.calls[0][1].readOnly).toBe(false);
   expect(f.log.slice(0, 3)).toEqual([
     'lock_wait',
