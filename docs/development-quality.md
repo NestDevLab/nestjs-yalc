@@ -34,3 +34,5 @@ Approval is invalidated by a later push. The updated head must be reviewed again
 Use Syncwheel for source changes. See [What is enforced](./engineering-principles.md#what-is-enforced)
 for the automated checks and the administrator exemption from branch protection.
 The review policy above applies to all contributors, including administrators.
+
+The automated gates establish the minimum evidence, while the independent reviewer remains responsible for the quality of the technical assessment.
