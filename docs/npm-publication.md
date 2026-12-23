@@ -132,11 +132,16 @@ The workflow has three entrypoints:
 
 - `push` to `dev` when package version metadata, changelogs, or the publish
   workflow changes: validation only; it can never reach npm publication.
-- `release.published`: validates, publishes, and runs the registry smoke test.
+- `release.published` requires a root `release-packages.json` committed before tagging.
+  For example, for tag `v2.0.1` use
+  `{"tag":"v2.0.1","packages":["database","crud-gen"]}`.
+  Preview with `npm run publish:dry-run -- --release-tag v2.0.1`.
+  Validation and publication both reject missing or malformed manifests, a
+  different tag, an empty list, duplicate names or unknown packages. Each
+  release needs its own review of the tag and selection.
 - `workflow_dispatch` validates by default. Set `only` to preview a selection.
   Manual publication requires both `publish = true` and a nonempty `only` list.
-  Both jobs pass that list to the same script. A published GitHub Release
-  still selects the full distribution, so use manual dispatch for patches.
+  Both jobs pass that list to the same script.
 
 The publication job uses `--skip-existing` for release runs and manual runs by
 default. This makes the job safe to retry after npm propagation delays or a

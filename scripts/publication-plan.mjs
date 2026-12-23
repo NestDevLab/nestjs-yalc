@@ -23,10 +23,31 @@ function exists(npm, spec, dir) {
   throw new Error(`Unable to verify ${spec} on npm: ${stderr || stdout}`);
 }
 
-export function publishPackages(args, packages, npm, log) {
+function packageList(values, readManifest) {
+  const tags = values['release-tag'];
+  if (!tags) return values.only;
+  if (values.only || tags.length !== 1 || !tags[0].trim())
+    throw new Error('Specify one release tag without --only.');
+  const manifest = JSON.parse(readManifest());
+  if (
+    manifest?.tag !== tags[0] ||
+    !Array.isArray(manifest.packages) ||
+    !manifest.packages.length ||
+    manifest.packages.some(
+      (name) => typeof name !== 'string' || name.includes(','),
+    )
+  )
+    throw new Error(
+      'Expected release-packages.json with the current tag and a package list.',
+    );
+  return [manifest.packages.join(',')];
+}
+
+export function publishPackages(args, packages, npm, log, readManifest) {
   const { values } = parseArgs({
     args,
     options: {
+      'release-tag': { type: 'string', multiple: true },
       only: { type: 'string', multiple: true },
       'dry-run': { type: 'boolean' },
       provenance: { type: 'boolean' },
@@ -34,7 +55,7 @@ export function publishPackages(args, packages, npm, log) {
     },
   });
   if (!packages.length) throw new Error('Run npm run build first.');
-  const selected = selection(values.only, packages);
+  const selected = selection(packageList(values, readManifest), packages);
   const plan = [];
   for (const { pkg, dir, errors } of selected) {
     const spec = `${pkg.name}@${pkg.version}`;

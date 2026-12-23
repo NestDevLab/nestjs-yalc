@@ -26,8 +26,14 @@ function fixture(overrides = {}) {
   return {
     calls,
     output,
-    run: (args, list = packages) =>
-      publishPackages(args, list, npm, (line) => output.push(line)),
+    run: (args, list = packages, readManifest) =>
+      publishPackages(
+        args,
+        list,
+        npm,
+        (line) => output.push(line),
+        readManifest,
+      ),
   };
 }
 
@@ -132,4 +138,60 @@ test('unfiltered runs keep normal order and stop at first failed publish', () =>
     f.calls.filter(([, cmd]) => cmd === 'publish').map(([dir]) => dir),
     ['database', 'auth'],
   );
+});
+
+test('release preview and publication use only the tagged selection', () => {
+  for (const flags of [[], ['--dry-run']]) {
+    const f = fixture();
+    f.run(['--release-tag', 'v1', ...flags], packages, () =>
+      JSON.stringify({ tag: 'v1', packages: ['crud-gen', 'database'] }),
+    );
+    assert.deepEqual(
+      f.calls.map(([dir, cmd]) => [dir, cmd]),
+      [
+        ['database', 'pack'],
+        ['crud-gen', 'pack'],
+        ...(flags.length
+          ? []
+          : [
+              ['database', 'publish'],
+              ['crud-gen', 'publish'],
+            ]),
+      ],
+    );
+  }
+});
+
+test('release events fail closed before npm for missing or invalid selections', () => {
+  const args = ['--release-tag', 'v1'];
+  const f = fixture();
+  for (const invalid of [
+    ['--release-tag='],
+    [...args, ...args],
+    [...args, '--only', 'auth'],
+  ])
+    assert.throws(() => f.run(invalid), /one release tag/);
+  assert.throws(
+    () =>
+      f.run(args, packages, () => {
+        throw new Error('missing');
+      }),
+    /missing/,
+  );
+  assert.throws(() => f.run(args, packages, () => '{'), SyntaxError);
+  for (const manifest of [
+    null,
+    { tag: 'old', packages: ['auth'] },
+    ...[
+      undefined,
+      [],
+      [''],
+      [1],
+      ['database,auth'],
+      ['auth', 'auth'],
+      ['unknown'],
+    ].map((packages) => ({ tag: 'v1', packages })),
+  ])
+    assert.throws(() => f.run(args, packages, () => JSON.stringify(manifest)));
+  assert.deepEqual(f.calls, []);
 });

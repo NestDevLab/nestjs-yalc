@@ -79,12 +79,15 @@ jobs:
 
       - name: Validate npm publish metadata
         env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
           ONLY: ${{ inputs.only }}
           MANUAL_PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
           SKIP_EXISTING: ${{ github.event_name != 'workflow_dispatch' || inputs['skip-existing'] }}
         run: |
           args=(--dry-run)
-          if [[ -n "$ONLY" || "$MANUAL_PUBLISH" == "true" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "release" ]]; then
+            args+=(--release-tag "$RELEASE_TAG")
+          elif [[ -n "$ONLY" || "$MANUAL_PUBLISH" == "true" ]]; then
             args+=(--only "$ONLY")
           fi
           if [[ "$SKIP_EXISTING" == "true" ]]; then
@@ -140,11 +143,14 @@ jobs:
 
       - name: Publish packages
         env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
           ONLY: ${{ inputs.only }}
           SKIP_EXISTING: ${{ github.event_name == 'release' || inputs['skip-existing'] }}
         run: |
           args=(--provenance)
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "release" ]]; then
+            args+=(--release-tag "$RELEASE_TAG")
+          else
             args+=(--only "$ONLY")
           fi
           if [[ "$SKIP_EXISTING" == "true" ]]; then

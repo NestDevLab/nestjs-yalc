@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import {
   getPublishOrderedDistPackageDirs,
@@ -21,7 +22,9 @@ function npm(args, cwd) {
 }
 
 try {
-  publishPackages(process.argv.slice(2), packages, npm, console.log);
+  publishPackages(process.argv.slice(2), packages, npm, console.log, () =>
+    readFileSync(new URL('../release-packages.json', import.meta.url), 'utf8'),
+  );
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
