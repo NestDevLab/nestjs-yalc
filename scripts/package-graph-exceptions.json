@@ -32,8 +32,6 @@
     "undeclared @nestjs-yalc/app -> @nestjs-yalc/database": "Workspace dependency in app-imports.factory.ts missing from the manifest.",
     "undeclared @nestjs-yalc/app -> @nestjs-yalc/errors": "Workspace dependency in app-bootstrap.helper.ts missing from the manifest.",
     "undeclared @nestjs-yalc/app -> @nestjs-yalc/event-manager": "Workspace dependency in app-bootstrap-base.helper.ts missing from the manifest.",
-    "undeclared @nestjs-yalc/app -> @nestjs-yalc/graphql": "Workspace dependency in app-imports.factory.ts missing from the manifest.",
-    "undeclared @nestjs-yalc/app -> @nestjs-yalc/interfaces": "Type dependency in app-imports.factory.ts missing from the manifest.",
     "undeclared @nestjs-yalc/app -> @nestjs-yalc/logger": "Workspace dependency in app-bootstrap-base.helper.ts missing from the manifest.",
     "undeclared @nestjs-yalc/app -> @nestjs-yalc/types": "Type dependency in app-imports.factory.ts missing from the manifest.",
     "undeclared @nestjs-yalc/app -> @nestjs-yalc/utils": "Workspace dependency in app-bootstrap-base.helper.ts missing from the manifest.",

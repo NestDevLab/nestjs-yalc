@@ -22,8 +22,7 @@ import { BuildSchemaOptions, GraphQLModule } from '@nestjs/graphql';
 import { JwtModule } from '@nestjs/jwt';
 import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter';
 import { IServiceConf } from './conf.type.js';
-import { GraphQLError } from 'graphql/error';
-import { GraphQLFormattedError } from 'graphql/error';
+import { createGraphQLErrorFormatter } from './graphql-error-formatter.js';
 // import { AppLoggerModule } from '@nestjs-yalc/logger/app-logger.module.js';
 import { TypeORMLogger } from '@nestjs-yalc/logger/typeorm-logger.js';
 import { CURAPP_CONF_ALIAS } from './def.const.js';
@@ -219,39 +218,7 @@ export function AppDependencyFactory(
             },
             include: gqlModules,
             useGlobalPrefix: true,
-            // Makes sure not too much info. is revealed when reporting errors in non-dev stages
-            // @url: https://github.com/nestjs/graphql/issues/1053#issuecomment-740739410
-            formatError: (
-              formattedError: GraphQLFormattedError,
-              error: unknown,
-            ) => {
-              const graphQLError =
-                error instanceof GraphQLError ? error : undefined;
-              const exception: any = graphQLError?.extensions?.exception;
-              const message =
-                exception?.response?.message ||
-                graphQLError?.message ||
-                formattedError.message;
-
-              if (conf && (conf.isDev || conf.isTest)) {
-                return {
-                  ...formattedError,
-                  message, // override the message with meaningful info
-                };
-              }
-
-              // throw only essential error info in production
-              const productionError: GraphQLFormattedError = {
-                message,
-                extensions: {
-                  path: formattedError.path,
-                  code: formattedError.extensions?.code,
-                  exception: graphQLError?.originalError, // error without stacktrace
-                },
-              };
-
-              return productionError;
-            },
+            formatError: createGraphQLErrorFormatter(conf),
             playground:
               conf?.isDev && !disablePlayground
                 ? {

@@ -194,3 +194,16 @@ aliases, and rejects with a listener failure if any awaited listener fails.
 Explicit `event.await: false` opts out; object aliases select their own `await`.
 `*FromFn` methods wait for their callback, not for error event listeners.
 See [Event helper return values](./event-manager-event.md#return-values).
+
+## GraphQL responses
+
+`AppDependencyFactory` uses production formatting unless `isDev` or `isTest`
+is enabled. In production, clients receive a message, `extensions.code` and
+the field path in `extensions.path` when available. The formatter accepts
+GraphQL identifier codes and paths made of field names and list indices.
+
+Use `YalcDomainError.safeMessage` for domain failures. YALC GraphQL errors
+use their public message. For HTTP 4xx exceptions, set the response to a
+client-facing string or supply a string in its `message` field. Other errors
+use `Internal server error`. The app sends diagnostic details to its system
+logger. Development and test mode keep the existing detailed response.
