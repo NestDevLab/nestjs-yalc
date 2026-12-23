@@ -108,8 +108,8 @@
       "@nestjs-yalc/interfaces": [
         "./interfaces/src/index.ts"
       ],
-      "@nestjs-yalc/interfaces/domain-error": ["./interfaces/src/domain-error.ts"],
       "@nestjs-yalc/interfaces/*": [
+        "./interfaces/src/*.ts",
         "./interfaces/src/*"
       ],
       "@nestjs-yalc/logger": [
