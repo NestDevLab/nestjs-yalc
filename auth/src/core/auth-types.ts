@@ -68,7 +68,10 @@ export interface SessionTransaction {
 }
 
 export interface SessionStore {
-  transaction<T>(work: (tx: SessionTransaction) => Promise<T>): Promise<T>;
+  transaction<T>(
+    work: (tx: SessionTransaction) => Promise<T>,
+    mode?: 'authenticate',
+  ): Promise<T>;
 }
 
 export interface AuthCoreOptions {

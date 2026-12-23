@@ -11,6 +11,7 @@ export type DirectoryErrorCode =
   | 'command_expired'
   | 'last_method'
   | 'capacity_exceeded'
+  | 'storage_busy'
   | 'storage_unavailable'
   | 'commit_unknown';
 const codes: ReadonlySet<string> = new Set([
@@ -26,6 +27,7 @@ const codes: ReadonlySet<string> = new Set([
   'command_expired',
   'last_method',
   'capacity_exceeded',
+  'storage_busy',
   'storage_unavailable',
   'commit_unknown',
 ]);
@@ -48,4 +50,20 @@ export function fail(code: DirectoryErrorCode): never {
   const error = new DirectoryError(code);
   localErrors.add(error);
   throw error;
+}
+
+// An overflow is outside the transaction protocol. Bind the evidence to
+// this exact callback so a copied error cannot release another hold.
+const refusals = new WeakMap<object, object>();
+export function refuseAdmission(callback: object): never {
+  const busy = new DirectoryError('storage_busy');
+  localErrors.add(busy);
+  refusals.set(busy, callback);
+  throw busy;
+}
+export function refusedAdmission(
+  error: unknown,
+  callback: object,
+): error is DirectoryError {
+  return isDirectoryError(error) && refusals.get(error) === callback;
 }

@@ -136,6 +136,7 @@ export function createAuthCore(options: AuthCoreOptions): AuthCore {
   };
   const atomic = async <T>(
     work: (tx: SessionTransaction) => Promise<T>,
+    mode?: 'authenticate',
   ): Promise<T> => {
     const portCall = async <R>(call: () => Promise<R>): Promise<R> => {
       try {
@@ -145,20 +146,22 @@ export function createAuthCore(options: AuthCoreOptions): AuthCore {
       }
     };
     try {
-      return await transaction((tx) =>
-        work({
-          getToken: (namespace, tokenHash) =>
-            portCall(() => tx.getToken(namespace, tokenHash)),
-          getSession: (namespace, sessionId) =>
-            portCall(() => tx.getSession(namespace, sessionId)),
-          putToken: (entry) => portCall(() => tx.putToken(entry)),
-          putSession: (record) => portCall(() => tx.putSession(record)),
-          insertSession: (record) => portCall(() => tx.insertSession(record)),
-          insertToken: (entry) => portCall(() => tx.insertToken(entry)),
-          putEvent: (event) => portCall(() => tx.putEvent(event)),
-          listSessions: (namespace, accountId) =>
-            portCall(() => tx.listSessions(namespace, accountId)),
-        }),
+      return await transaction(
+        (tx) =>
+          work({
+            getToken: (namespace, tokenHash) =>
+              portCall(() => tx.getToken(namespace, tokenHash)),
+            getSession: (namespace, sessionId) =>
+              portCall(() => tx.getSession(namespace, sessionId)),
+            putToken: (entry) => portCall(() => tx.putToken(entry)),
+            putSession: (record) => portCall(() => tx.putSession(record)),
+            insertSession: (record) => portCall(() => tx.insertSession(record)),
+            insertToken: (entry) => portCall(() => tx.insertToken(entry)),
+            putEvent: (event) => portCall(() => tx.putEvent(event)),
+            listSessions: (namespace, accountId) =>
+              portCall(() => tx.listSessions(namespace, accountId)),
+          }),
+        mode,
       );
     } catch (error) {
       if (isCoreError(error)) throw error;
@@ -300,7 +303,7 @@ export function createAuthCore(options: AuthCoreOptions): AuthCore {
       if (at > record.lastSeenAt)
         await tx.putSession({ ...record, lastSeenAt: at });
       return profile(record);
-    });
+    }, 'authenticate');
   };
   const refresh: AuthCore['refresh'] = async (raw) => {
     const { token, context } = tokenInput(raw, 'refresh');

@@ -3,7 +3,7 @@
 `createAuthCore` provides an opaque, provider-independent session lifecycle. It accepts
 verified proof, account resolution, transactional session storage, a clock and cryptographic
 random bytes as injected host ports. The package does not expose HTTP routes, proof
-protocols, identity provisioning or a persistent storage adapter.
+protocols or identity provisioning through the session core.
 
 ```ts
 import { randomBytes } from "node:crypto";
@@ -89,3 +89,14 @@ provider-route integration; session binding, trusted-time restart/restore fencin
 and durable COMMIT/rollback, terminal capacity reconciliation, stable-event sink
 acknowledgement/deduplication and lifecycle compaction. These adapters, event delivery,
 Nest/HTTP integration, proof protocols and runtime admission are outside this package.
+
+## PostgreSQL persistence
+
+The optional [PostgreSQL adapter](../docs/auth/postgres-store-v1.md) exports
+`migrateAuthPostgresStore` and `openAuthPostgresStore` from
+`@nestjs-yalc/auth/postgres`. Supply a dedicated `pg@^8.0.0` pool and one namespace.
+Pass the returned `sessions` to `createAuthCore` and `directory` as the
+`directoryStore` option of `createIdentityDirectory`. Migration is explicit.
+Opening starts bounded retention. Call `close()` before ending the pool.
+Session events require `sessionEvents: 'outbox'`. Read the PostgreSQL amendment
+for lost replies, optional directory ceilings, settlement and delivery acknowledgement.
