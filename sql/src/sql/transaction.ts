@@ -1,3 +1,5 @@
+import type { SqlObserver } from './observer.js';
+import { failureAction } from './failure.js';
 import {
   endTransaction,
   CommitRolledBack,
@@ -14,7 +16,7 @@ import {
 } from './contract.js';
 
 export interface TransactionOptions {
-  observer?: import('@nestjs-yalc/interfaces/sql-observer').SqlObserver;
+  observer?: SqlObserver;
   isolation: Isolation;
   readOnly?: boolean;
   timeouts: Timeouts;
@@ -28,8 +30,8 @@ export interface TransactionOptions {
 }
 export type TransactionOutcome<T> =
   | { status: 'committed'; value: T }
-  | { status: 'confirmed_abort'; error?: SqlStorageError }
-  | { status: 'unknown'; error?: SqlStorageError };
+  | { status: 'confirmed_abort'; error: SqlStorageError }
+  | { status: 'unknown'; error: SqlStorageError };
 
 export async function withTransaction<T>(
   pool: SqlPool,
@@ -72,7 +74,6 @@ export async function withTransaction<T>(
     let committing = false;
     let destroy = true;
     let restore: void | (() => Promise<void>) = undefined;
-    let failure: SqlFailure;
     try {
       check();
       const checkout = pool.connect();
@@ -118,16 +119,22 @@ export async function withTransaction<T>(
       destroy = false;
       return { status: 'committed', value };
     } catch (cause) {
-      failure = dialect.classify(cause);
+      const lost = Boolean(client?.isLost?.());
+      const failure = lost ? 'connection' : dialect.classify(cause);
       const error =
         cause === expired ? expired : new SqlStorageError(failure, cause);
-      if (
-        cause instanceof CommitRolledBack ||
-        (cause === expired && !committing) ||
-        (!committing && client?.isLost?.())
-      )
-        return { status: 'confirmed_abort', error };
-      if (committing) return { status: 'unknown', error };
+      const action = failureAction({
+        rolledBack: cause instanceof CommitRolledBack,
+        committing,
+        expired: cause === expired,
+        lost,
+        started,
+        retryable: attempt < attempts && retryable.has(failure),
+        replay,
+      });
+      if (action === 'confirmed_abort' || action === 'unknown')
+        return { status: action, error };
+      if (action === 'retry') return undefined;
       if (client) {
         try {
           await Promise.race([endTransaction(client, 'ROLLBACK'), deadline]);
@@ -139,13 +146,8 @@ export async function withTransaction<T>(
           };
         }
       }
-      if (
-        attempt >= attempts ||
-        !retryable.has(failure) ||
-        (started && replay !== 'after-confirmed-abort')
-      ) {
+      if (action === 'abort_after_rollback')
         return { status: 'confirmed_abort', error };
-      }
     } finally {
       if (!destroy && restore) {
         try {

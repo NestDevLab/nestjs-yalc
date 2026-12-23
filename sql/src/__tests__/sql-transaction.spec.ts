@@ -1,3 +1,4 @@
+import { failureAction } from '../sql/failure.js';
 import { expect, test, jest, afterEach } from '@jest/globals';
 import { EventEmitter } from 'node:events';
 import {
@@ -576,3 +577,138 @@ test('a late wakeup cannot start another checkout', async () => {
     jest.useRealTimers();
   }
 });
+
+test.each(['before', 'after'])(
+  'COMMIT rejection is unknown when the disconnect arrives %s rejection',
+  async (timing) => {
+    const f = fixture();
+    const raw = Object.assign(new EventEmitter(), f.client);
+    const query = raw.query;
+    raw.query = async (text) => {
+      if (text !== 'COMMIT') return query(text);
+      if (timing === 'before') raw.emit('end');
+      throw Object.assign(Error('lost COMMIT response'), { code: '08006' });
+    };
+    const connect = jest.fn(async () => raw);
+    const work = jest.fn(ok);
+    const outcome = await withTransaction(
+      postgresPool({ connect }),
+      pg,
+      { ...replay, retry: { ...replay.retry, on: ['connection'] } },
+      work,
+    );
+    if (timing === 'after') raw.emit('end');
+    expect(outcome).toMatchObject({
+      status: 'unknown',
+      error: { code: 'connection' },
+    });
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(work).toHaveBeenCalledTimes(1);
+    expect(f.release).toHaveBeenCalledWith(true);
+    expect(f.queries).not.toContain('ROLLBACK');
+  },
+);
+
+test('the deadline during COMMIT cannot confirm an abort', async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  const query = f.client.query;
+  f.client.query = async (text) => {
+    if (text === 'COMMIT')
+      await new Promise((resolve) => setTimeout(resolve, 6000));
+    return query(text);
+  };
+  const pending = withTransaction(f.pool, pg, replay, ok);
+  await jest.advanceTimersByTimeAsync(5001);
+  expect(await pending).toMatchObject({
+    status: 'unknown',
+    error: { code: 'deadline' },
+  });
+  expect(f.release).toHaveBeenCalledWith(true);
+  await jest.advanceTimersByTimeAsync(1000);
+  expect(f.queries.at(-1)).toBe('COMMIT');
+  expect(f.pool.connect).toHaveBeenCalledTimes(1);
+});
+
+// Each row gives the decisions with a live session and with a lost session.
+// Exercise all eight combinations of rollback acknowledgement, COMMIT and timeout per row.
+test.each([
+  [false, false, 'never', 'abort_after_rollback', 'confirmed_abort'],
+  [
+    false,
+    false,
+    'after-confirmed-abort',
+    'abort_after_rollback',
+    'confirmed_abort',
+  ],
+  [false, true, 'never', 'retry_after_rollback', 'retry'],
+  [false, true, 'after-confirmed-abort', 'retry_after_rollback', 'retry'],
+  [true, false, 'never', 'abort_after_rollback', 'confirmed_abort'],
+  [
+    true,
+    false,
+    'after-confirmed-abort',
+    'abort_after_rollback',
+    'confirmed_abort',
+  ],
+  [true, true, 'never', 'abort_after_rollback', 'confirmed_abort'],
+  [
+    true,
+    true,
+    'after-confirmed-abort',
+    'retry_after_rollback',
+    'confirmed_abort',
+  ],
+] as const)(
+  'failure matrix started=%s retryable=%s replay=%s',
+  (started, retryable, replay, live, disconnected) => {
+    for (const lost of [false, true]) {
+      const state = { started, retryable, replay, lost };
+      for (const expired of [false, true]) {
+        for (const committing of [false, true]) {
+          const input = { ...state, expired, committing };
+          expect(failureAction({ ...input, rolledBack: true })).toBe(
+            'confirmed_abort',
+          );
+          const beforeCommit = expired
+            ? 'confirmed_abort'
+            : lost
+              ? disconnected
+              : live;
+          expect(failureAction({ ...input, rolledBack: false })).toBe(
+            committing ? 'unknown' : beforeCommit,
+          );
+        }
+      }
+    }
+  },
+);
+
+test.each([true, false])(
+  'a lost setup session retries only when allowed (%s)',
+  async (allowed) => {
+    const f = fixture();
+    const discard = jest.fn();
+    f.pool.connect.mockResolvedValueOnce({
+      isLost: () => true,
+      query: async () => {
+        throw Error('disconnected during BEGIN');
+      },
+      release: discard,
+    });
+    const work = jest.fn(ok);
+    const result = await withTransaction(
+      f.pool,
+      pg,
+      {
+        ...options,
+        retry: { ...options.retry, on: allowed ? ['connection'] : [] },
+      },
+      work,
+    );
+    expect(discard).toHaveBeenCalledWith(true);
+    expect(f.pool.connect).toHaveBeenCalledTimes(allowed ? 2 : 1);
+    expect(work).toHaveBeenCalledTimes(allowed ? 1 : 0);
+    expect(result.status).toBe(allowed ? 'committed' : 'confirmed_abort');
+  },
+);

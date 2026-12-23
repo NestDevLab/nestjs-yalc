@@ -53,7 +53,7 @@
     "npm:outdated": "npm outdated",
     "ncu:interactive": "npx -y npm-check-updates -i",
     "ncu": "npx -y npm-check-updates -u",
-    "test:sql": "node scripts/check-sql-packages.mjs && node --test test/database-postgres.test.mjs && node scripts/check-sql-mutations.mjs"
+    "test:sql": "node scripts/check-sql-packages.mjs && node --test test/sql-postgres.test.mjs && node scripts/check-sql-mutations.mjs"
   },
   "author": "",
   "license": "MIT",

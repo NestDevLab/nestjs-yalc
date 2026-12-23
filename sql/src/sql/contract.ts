@@ -1,7 +1,4 @@
-import type {
-  SqlEvent,
-  SqlObserver,
-} from '@nestjs-yalc/interfaces/sql-observer';
+import type { SqlEvent, SqlObserver } from './observer.js';
 import { YalcDomainError } from '@nestjs-yalc/interfaces/domain-error';
 
 export type SqlFailure =
@@ -59,11 +56,10 @@ export interface MigrationTarget {
   schema: string;
   table: string;
   runnerId: string;
-  deadlineMs?: number;
+  lockWaitMs?: number;
   observer?: SqlObserver;
 }
 export interface TransactionDialect {
-  readonly transactionalDdl: boolean;
   readonly transactionScopedLocks: boolean;
 
   readonly isolationLevels: readonly Isolation[];
@@ -90,6 +86,7 @@ export interface SessionLockDialect {
   holdsSessionLock(client: SqlClient, key: string): Promise<boolean>;
 }
 export interface StoreDialect {
+  readonly transactionalDdl: boolean;
   migrationStore(client: SqlClient, target: MigrationTarget): MigrationStore;
 }
 

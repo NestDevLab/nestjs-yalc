@@ -66,6 +66,31 @@ if (process.argv[2] === 'crash-worker') {
     key: 'conformance',
     target: target('state_test'),
   }));
+  test('a deadline during deferred COMMIT leaves the outcome unknown even when the row lands', async () => {
+    await first.query(`
+      CREATE TABLE slow_commit (id integer PRIMARY KEY);
+      CREATE FUNCTION delay_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        PERFORM pg_sleep(1);
+        RETURN NEW;
+      END $$;
+      CREATE CONSTRAINT TRIGGER pause_commit AFTER INSERT ON slow_commit
+      DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION delay_commit();
+    `);
+    const outcome = await withTransaction(
+      postgresPool(first),
+      pg,
+      { ...options, deadlineMs: 500, timeouts: {} },
+      async (client) => client.query('INSERT INTO slow_commit VALUES (1)'),
+    );
+    assert.equal(outcome.status, 'unknown');
+    assert.equal(outcome.error.code, 'deadline');
+    await until(
+      async () =>
+        (await second.query('SELECT id FROM slow_commit WHERE id=1'))
+          .rowCount === 1,
+    );
+  });
   test('actual session lock loss fences the next step', async () => {
     let called = false;
     const steps = [
@@ -119,7 +144,7 @@ if (process.argv[2] === 'crash-worker') {
           migrationRunner(
             postgresPool(pool),
             pg,
-            { ...target(history), runnerId, deadlineMs: 10000 },
+            { ...target(history), runnerId, lockWaitMs: 10000 },
             plan,
           ).run();
         try {

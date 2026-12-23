@@ -1,3 +1,4 @@
+export type { SqlEvent, SqlObserver } from './observer.js';
 export { SqlStorageError } from './contract.js';
 export type {
   SqlClient,

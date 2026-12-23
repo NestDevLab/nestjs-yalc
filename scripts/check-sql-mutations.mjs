@@ -5,7 +5,7 @@ import path from 'node:path';
 import ts from 'typescript';
 
 const dist = 'sql/dist/src';
-const files = ['sql/migrations', 'sql/transaction', 'pg/dialect'];
+const files = ['sql/migrations', 'sql/transaction', 'sql/failure', 'pg/dialect'];
 const mutants = [];
 for (const file of files) {
   const source = fs.readFileSync(dist + '/' + file + '.js', 'utf8');
@@ -103,7 +103,7 @@ for (const file of files) {
     ['checksum=$3,', ''],
     ['pg_try_advisory_lock', 'pg_advisory_lock'],
     ["store.finish(step, 'applied')", "store.finish(step, 'failed')"],
-    ['deadlineMs = 30000', 'deadlineMs = 0'],
+    ['lockWaitMs = 60000', 'lockWaitMs = 0'],
   ]) {
     const start = source.indexOf(find);
     if (start >= 0) add(start, start + find.length, replace, 'protocol');

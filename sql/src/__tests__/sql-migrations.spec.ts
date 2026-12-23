@@ -390,7 +390,7 @@ test('lock deadlines and state events bracket their durable transitions', async 
     migrationRunner(f.pool, f.dialect, opts, plan, 'bad' as never),
   ).toThrow();
   expect(() =>
-    migrationRunner(f.pool, f.dialect, { ...opts, deadlineMs: 0 }, plan),
+    migrationRunner(f.pool, f.dialect, { ...opts, lockWaitMs: 0 }, plan),
   ).toThrow();
   const acquire = jest.spyOn(f.dialect, 'acquireSessionLock');
   const start = performance.now();
@@ -459,7 +459,7 @@ test('the lock budget covers checkout, unresolved acquisition and late success',
       const result = migrationRunner(
         delayed,
         dialect,
-        { ...target, deadlineMs: 20 },
+        { ...target, lockWaitMs: 20 },
         [{ id: 'm', steps: [step] }],
       )
         .run()

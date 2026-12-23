@@ -38,7 +38,9 @@ that change session timeouts return a restore callback. PostgreSQL uses
 `SET LOCAL` and supports read committed, repeatable read and serializable.
 Invalid isolation or unsupported timeout settings fail before checkout.
 
-Attempts include the first try. Setup can retry on an allowed class. Once
+Attempts include the first try. During setup, a lost session is discarded.
+With `connection` in `retry.on`, a fresh checkout can retry within the remaining
+attempt and time budgets because the application callback has not run. Once
 work starts, only `after-confirmed-abort` permits replay after successful
 rollback. Opt in only for replay-safe work without external side effects.
 Never issue implicit-commit DDL inside `withTransaction` on a dialect without
@@ -48,7 +50,9 @@ tag answering COMMIT also confirms abort. Lost confirmation after sending
 COMMIT yields `unknown` and destroys the session. No attempt replays after
 sending COMMIT. Reconcile before trying again. A successful COMMIT
 is final even if restoring session settings fails. SQL storage errors keep
-driver diagnostics in the internal cause.
+driver diagnostics in the internal cause. Both unsuccessful outcomes always
+include an `error`. A deadline during COMMIT gives `unknown` even if the row
+later appears. A disconnect reported after rejection cannot change that result.
 
 ### Migration recovery
 
@@ -80,14 +84,18 @@ bytes of the JSON namespace and key pair. Use `advisoryXactLock(client, ns,
 key)` inside a transaction for application protocols.
 
 Waiters poll `pg_try_advisory_lock` with jitter between completed queries.
-The target's `deadlineMs` budgets lock acquisition including elapsed checkout
-time (default 30 seconds). Configure driver checkout and statement limits too.
+The target's `lockWaitMs` budgets lock acquisition including elapsed checkout
+time. The default 60 seconds accommodates a concurrent replica's short migration.
+A second replica that waits longer fails with `deadline`. Restart it after the
+lock holder finishes so it can recheck the migration state. Increase the budget
+for longer deployments. This limit ends at acquisition and does not bound DDL.
+Configure driver checkout and statement limits too.
 Independent runner IDs share the schema and table lock. A dialect must throw
 if it cannot acquire the lock, including a zero return from MySQL GET_LOCK.
 
 Inject a synchronous `observer` with an `observe(event)` method on the target
 or transaction options. The neutral `SqlObserver` contract in
-`@nestjs-yalc/interfaces/sql-observer` reports lock wait and acquisition,
+`@nestjs-yalc/sql` reports lock wait and acquisition,
 step start, dirty state, failure, application and the transaction outcome.
 Observer failures cannot change the result. A future Nest adapter can
 translate these events through YalcEventService.
@@ -113,6 +121,6 @@ recovery requires the interrupted step to be first pending. Supplying
 all steps transactional. The steps and markers then roll back together.
 
 After building with Node 24, run `node scripts/check-sql-mutations.mjs` and
-`node --test test/database-postgres.test.mjs`. The latter requires the cached
+`node --test test/sql-postgres.test.mjs`. The latter requires the cached
 PostgreSQL 16 Alpine digest pinned in the test. It starts an isolated loopback
 container and removes it after the suite.

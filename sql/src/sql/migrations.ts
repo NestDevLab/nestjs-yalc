@@ -81,12 +81,12 @@ export function migrationRunner(
     );
   }
   const location = { ...target };
-  const { runnerId, observer, deadlineMs = 30000 } = location;
+  const { runnerId, observer, lockWaitMs = 60000 } = location;
   requireOption(
-    Number.isSafeInteger(deadlineMs) &&
-      deadlineMs > 0 &&
-      deadlineMs <= 2147483647,
-    'deadlineMs',
+    Number.isSafeInteger(lockWaitMs) &&
+      lockWaitMs > 0 &&
+      lockWaitMs <= 2147483647,
+    'lockWaitMs',
   );
   function event(
     kind: 'step_start' | 'step_applied' | 'step_failed' | 'step_dirty',
@@ -103,11 +103,11 @@ export function migrationRunner(
       check: () => Promise<void>,
     ) => Promise<T>,
   ) {
-    const deadline = performance.now() + deadlineMs;
+    const deadline = performance.now() + lockWaitMs;
     const expired = new SqlStorageError('deadline');
     let timer: ReturnType<typeof setTimeout>;
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(expired), deadlineMs);
+      timer = setTimeout(() => reject(expired), lockWaitMs);
     });
     const checkout = Promise.resolve().then(() => pool.connect());
     let client;
