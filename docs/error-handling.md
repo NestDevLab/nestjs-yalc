@@ -224,10 +224,18 @@ and `cause`. They can reach internal logs and event subscribers, so keep
 secrets out of them. Unsupported statuses fall back to `InternalServerError`.
 
 `toHttpError` constructs the exception with the normal default error event.
-The service uses the domain code as the event name and calls `errorHttp`
-once with its injected logger and emitter. It returns the exception for
-the controller to throw.
+The service uses the domain code as the event name and shares the logging
+and emission path of `errorHttp` with its injected logger and emitter. It
+returns the exception for the controller to throw.
 
 The Errors package owns the default sink, the result types and the log
 level helpers. EventManager registers its current emitter on load, including
 later emitter replacements. Existing EventManager imports still work.
+
+When using Errors 1.4 with EventManager, upgrade `@nestjs-yalc/event-manager`
+to `^1.4.0` and keep a single installed copy of `@nestjs-yalc/errors`.
+EventManager is an optional peer of Errors. Older versions do not register
+the sink, so their listeners miss default error events. Separate copies of
+Errors have separate sinks. Check the dependency tree with
+`npm ls @nestjs-yalc/errors @nestjs-yalc/event-manager`.
+If your application relies on CrudGen initialization, import CrudGen explicitly.

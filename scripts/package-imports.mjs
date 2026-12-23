@@ -2,38 +2,85 @@ import path from 'node:path';
 import {
   getRuntimeDependencyClosure,
   readJson,
+  unwrapExportTarget,
 } from './public-package-manifest.mjs';
 
+function peerPolicy(packages, packageNames) {
+  const members = packageNames.map((name) => packages.get(name));
+  const optional = [
+    ...new Set(
+      members.flatMap((pkg) =>
+        Object.keys(pkg.peerDependenciesMeta ?? {}).filter(
+          (name) => pkg.peerDependenciesMeta[name].optional,
+        ),
+      ),
+    ),
+  ].sort();
+
+  // An optional workspace integration for one member may be a required
+  // dependency of another. Only that importer can load it (e.g. Logger).
+  const requiredBy = Object.fromEntries(
+    optional.map((peer) => [
+      peer,
+      members
+        .filter((pkg) => packages.has(peer) && pkg.dependencies?.[peer])
+        .map((pkg) => pkg.name),
+    ]),
+  );
+  return { optional, requiredBy };
+}
+
 export function checkEntries(dirs) {
+  const packages = new Map(
+    dirs.map((dir) => {
+      const pkg = readJson(path.join(dir, 'package.json'));
+      return [pkg.name, pkg];
+    }),
+  );
   const entries = [];
-  for (const dir of dirs) {
-    const pkg = readJson(path.join(dir, 'package.json'));
-    const optional = Object.keys(pkg.peerDependenciesMeta ?? {}).filter(
-      (name) => pkg.peerDependenciesMeta[name].optional,
-    );
+  for (const pkg of packages.values()) {
     for (const [key, target] of Object.entries(pkg.exports)) {
-      if (!['.', './core', './domain', './domain-error'].includes(key))
-        continue;
-      if (typeof target === 'string' && target.endsWith('.d.ts')) continue;
+      if (key.includes('*')) continue;
+      const file = unwrapExportTarget(target);
+      if (!file || file.endsWith('.d.ts')) continue;
 
       const name = pkg.name + key.slice(1);
       const closure = getRuntimeDependencyClosure(pkg.name, key.slice(2), dirs);
-      // The dependency graph owns undeclared imports, including its legacy exceptions.
-      if (closure.unresolved.length)
-        throw new Error(closure.unresolved.join('\n'));
-      for (const peer of optional) {
-        if (closure.imports.includes(peer))
-          throw new Error(`${name} reaches optional peer ${peer}`);
+      // The dependency graph owns undeclared imports, including legacy exceptions.
+      if (closure.resolutionErrors.length)
+        throw new Error(closure.resolutionErrors.join('\n'));
+      const policy = peerPolicy(packages, closure.packageNames);
+      for (const { importer, dependencyName } of closure.runtimeImports) {
+        if (
+          policy.optional.includes(dependencyName) &&
+          !policy.requiredBy[dependencyName].includes(importer)
+        )
+          throw new Error(
+            `${name} reaches optional peer ${dependencyName} via ${importer}`,
+          );
       }
-      entries.push({ name, optional });
+      entries.push({ name, ...policy });
     }
   }
   return entries;
 }
 
+// Framework excludes test tooling that needs a Jest runtime. Always exercise
+// explicit subpaths and optional integrations, including standalone packages.
+export function smokeEntries(entries, framework) {
+  return entries.filter(
+    ({ name, optional }) =>
+      optional.length ||
+      name.split('/').length > 2 ||
+      name === framework.name ||
+      Object.hasOwn(framework.dependencies, name),
+  );
+}
+
+// Ratchet down as imports shrink. Never raise this ceiling.
 export function checkBudget(files) {
-  if (files.length > 1600)
-    throw new Error(`Errors loaded ${files.length} files (limit 1600)`);
+  if (files.length > 1520)
+    throw new Error(`Errors loaded ${files.length} files (limit 1520)`);
   for (const file of files) {
     const normalized = file.replaceAll('\\', '/');
     if (

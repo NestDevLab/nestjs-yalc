@@ -36,6 +36,8 @@ test('DefaultError follows global replacements and respects explicit overrides',
 
 test.each([
   [404, 'log'],
+  [406, 'log'],
+  [451, 'log'],
   [429, 'warn'],
   [500, 'error'],
 ] as const)('domain error %i logs and emits once', (status, level) => {

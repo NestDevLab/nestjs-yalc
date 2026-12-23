@@ -86,9 +86,9 @@ try {
     source === 'tarball'
       ? getRuntimeDependencyClosure('@nestjs-yalc/crud-gen')
       : undefined;
-  if (crudGenClosure?.errors.length) {
+  if (crudGenClosure?.dependencyErrors.length) {
     throw new Error(
-      `CrudGen runtime dependency closure is incomplete:\n- ${crudGenClosure.errors.join(
+      `CrudGen runtime dependency closure is incomplete:\n- ${crudGenClosure.dependencyErrors.join(
         '\n- ',
       )}`,
     );
@@ -117,9 +117,9 @@ try {
     source === 'tarball'
       ? getRuntimeDependencyClosure('@nestjs-yalc/omnikernel-module')
       : undefined;
-  if (omniKernelClosure?.errors.length) {
+  if (omniKernelClosure?.dependencyErrors.length) {
     throw new Error(
-      `OmniKernel runtime dependency closure is incomplete:\n- ${omniKernelClosure.errors.join(
+      `OmniKernel runtime dependency closure is incomplete:\n- ${omniKernelClosure.dependencyErrors.join(
         '\n- ',
       )}`,
     );

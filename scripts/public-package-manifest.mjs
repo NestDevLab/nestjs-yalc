@@ -207,7 +207,7 @@ const getModuleSpecifiers = (filePath) => {
   return Array.from(specifiers);
 };
 
-const unwrapExportTarget = (target) => {
+export const unwrapExportTarget = (target) => {
   if (typeof target === 'string') return target;
   if (Array.isArray(target)) {
     return target.map(unwrapExportTarget).find(Boolean);
@@ -291,7 +291,7 @@ export const getRuntimeDependencyClosure = (
 
   const queue = [{ entry, filePath: entryFile }];
   const visitedFiles = new Set();
-  const imports = new Set();
+  const runtimeImports = [];
   const undeclared = new Set();
   const packageNames = new Set();
   const errors = new Set();
@@ -329,7 +329,7 @@ export const getRuntimeDependencyClosure = (
       if (builtins.has(specifier)) continue;
 
       const dependencyName = getPackageDependencyName(specifier);
-      imports.add(dependencyName);
+      runtimeImports.push({ importer: current.entry.pkg.name, dependencyName });
       const isSelfImport = dependencyName === current.entry.pkg.name;
       const isDeclared = dependencyBlocks.some(
         (block) => current.entry.pkg[block]?.[dependencyName],
@@ -360,11 +360,11 @@ export const getRuntimeDependencyClosure = (
   }
 
   return {
-    errors: [...errors, ...undeclared].sort(),
-    unresolved: [...errors],
+    dependencyErrors: [...errors, ...undeclared].sort(),
+    resolutionErrors: [...errors].sort(),
     packageNames: Array.from(packageNames).sort(),
     visitedFiles: Array.from(visitedFiles).sort(),
-    imports: [...imports].sort(),
+    runtimeImports,
   };
 };
 

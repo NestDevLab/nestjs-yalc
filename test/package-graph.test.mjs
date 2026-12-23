@@ -1,4 +1,8 @@
-import { checkEntries, checkBudget } from '../scripts/package-imports.mjs';
+import {
+  checkEntries,
+  checkBudget,
+  smokeEntries,
+} from '../scripts/package-imports.mjs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -427,8 +431,8 @@ test('built roots and core subpaths reject even indirect optional peers', (t) =>
 });
 
 test('the errors ceiling and forbidden modules are hard limits', () => {
-  checkBudget(Array.from({ length: 1600 }, (_, i) => `/src/${i}.js`));
-  assert.throws(() => checkBudget(Array(1601)), /limit 1600/);
+  checkBudget(Array.from({ length: 1520 }, (_, i) => `/src/${i}.js`));
+  assert.throws(() => checkBudget(Array(1521)), /limit 1520/);
   for (const pkg of [
     'graphql',
     'typeorm',
@@ -447,5 +451,189 @@ test('the errors ceiling and forbidden modules are hard limits', () => {
   assert.throws(
     () => checkBudget(['C:\\crud-gen\\dist\\src\\index.js']),
     /Unexpected CrudGen/,
+  );
+});
+
+test('Errors accepts EventManager 1.4 but rejects pre-sink versions when present', (t) => {
+  const name = '@nestjs-yalc/event-manager';
+  const { peerDependencies, peerDependenciesMeta } = JSON.parse(
+    fs.readFileSync('errors/package.json', 'utf8'),
+  );
+  assert.equal(peerDependencies[name], '^1.4.0');
+  assert.equal(peerDependenciesMeta[name].optional, true);
+  const dist = 'var/dist/errors/package.json';
+  if (fs.existsSync(dist)) {
+    const built = JSON.parse(fs.readFileSync(dist, 'utf8'));
+    assert.equal(built.peerDependencies[name], peerDependencies[name]);
+    assert.equal(built.peerDependenciesMeta[name].optional, true);
+  }
+  // Exercise npm's peer resolver offline with only the contract under test.
+  const cwd = fixture(t, {
+    'package.json': {
+      private: true,
+      dependencies: { [a]: 'file:./errors' },
+    },
+    'errors/package.json': {
+      name: a,
+      version: '1.4.0',
+      peerDependencies: { [name]: peerDependencies[name] },
+      peerDependenciesMeta,
+    },
+  });
+  const install = (...extra) =>
+    execFileSync(
+      'npm',
+      [
+        'install',
+        '--install-links',
+        '--strict-peer-deps',
+        '--offline',
+        '--ignore-scripts',
+        '--no-audit',
+        '--no-fund',
+        '--no-package-lock',
+        ...extra,
+      ],
+      { cwd, stdio: 'pipe' },
+    );
+  install();
+  for (const version of ['1.3.4', '1.4.0']) {
+    fs.mkdirSync(path.join(cwd, version));
+    fs.writeFileSync(
+      path.join(cwd, version, 'package.json'),
+      JSON.stringify({ name, version }),
+    );
+  }
+  assert.throws(() => install('./1.3.4'), /ERESOLVE/);
+  install('./1.4.0');
+});
+
+const smoke = (root, plan) =>
+  execFileSync(
+    process.execPath,
+    [
+      '--experimental-import-meta-resolve',
+      path.resolve('scripts/package-import-smoke.mjs'),
+      JSON.stringify(plan),
+    ],
+    { cwd: root, stdio: 'pipe' },
+  );
+
+test('a dependency cannot load its optional peer through a deep export', (t) => {
+  const root = fixture(t, {
+    ['node_modules/' + a + '/package.json']: {
+      name: a,
+      type: 'module',
+      exports: { '.': './index.js', './directory': './directory.js' },
+    },
+    ['node_modules/' + a + '/index.js']: '',
+    ['node_modules/' + a + '/directory.js']:
+      "export * from '@nestjs-yalc/b/deep';",
+    ['node_modules/' + b + '/package.json']: {
+      name: b,
+      type: 'module',
+      exports: { '.': './index.js', './*': './*.js' },
+      peerDependencies: { typeorm: '*' },
+      peerDependenciesMeta: { typeorm: { optional: true } },
+    },
+    ['node_modules/' + b + '/index.js']: '',
+    ['node_modules/' + b + '/deep.js']: "import 'typeorm/driver';",
+  });
+  const dirs = [a, b].map((name) => path.join(root, 'node_modules', name));
+  assert.throws(
+    () => checkEntries(dirs),
+    /a\/directory reaches optional peer typeorm/,
+  );
+  fs.writeFileSync(
+    path.join(dirs[1], 'deep.js'),
+    "const name = 'typeorm'; try { await import(name); } catch {}",
+  );
+  const directory = checkEntries(dirs)[1];
+  assert.deepEqual(directory.optional, ['typeorm']);
+  assert.throws(
+    () => smoke(root, directory),
+    /Optional peer requested: typeorm/,
+  );
+});
+
+test('only a workspace requiring the integration may load it in the installed consumer', (t) => {
+  const c = '@nestjs-yalc/driver';
+  const root = fixture(t, {
+    ['node_modules/' + a + '/package.json']: {
+      name: a,
+      type: 'module',
+      exports: { '.': './index.js', './types': { types: './types.d.ts' } },
+      peerDependenciesMeta: { [c]: { optional: true } },
+    },
+    ['node_modules/' + a + '/index.js']: "import '@nestjs-yalc/b';",
+    ['node_modules/' + b + '/package.json']: {
+      name: b,
+      type: 'module',
+      exports: { '.': './index.js' },
+      dependencies: { [c]: '*' },
+    },
+    ['node_modules/' + b + '/index.js']: "import '@nestjs-yalc/driver';",
+    ['node_modules/' + c + '/package.json']: {
+      name: c,
+      type: 'module',
+      exports: { '.': './index.js' },
+    },
+    ['node_modules/' + c + '/index.js']: '',
+    'outside.js': '',
+  });
+  const dirs = [a, b, c].map((name) => path.join(root, 'node_modules', name));
+  const [entry] = checkEntries(dirs);
+  assert.deepEqual(entry, { name: a, optional: [c], requiredBy: { [c]: [b] } });
+  smoke(root, entry);
+  assert.throws(
+    () => smoke(root, { ...entry, name: './outside.js' }),
+    /outside the consumer/,
+  );
+  const index = path.join(dirs[0], 'index.js');
+  fs.appendFileSync(index, "import '@nestjs-yalc/driver';");
+  assert.throws(() => checkEntries(dirs), /a reaches optional peer .*driver/);
+  assert.throws(() => smoke(root, entry), /Optional peer loaded/);
+  fs.writeFileSync(
+    index,
+    "const peer = '@nestjs-yalc/driver/sub'; try { await import(peer); } catch {}",
+  );
+  assert.throws(
+    () => smoke(root, entry),
+    /Optional peer requested: @nestjs-yalc\/driver\/sub/,
+  );
+});
+
+test('budget probe counts files once and ignores builtins', (t) => {
+  const root = fixture(t, {
+    'entry.mjs':
+      "import 'node:fs'; import './dep.mjs'; await import('./dep.mjs');",
+    'dep.mjs': '',
+  });
+  const file = path.join(root, 'entry.mjs');
+  const result = JSON.parse(
+    execFileSync(process.execPath, ['scripts/package-import-budget.mjs', file]),
+  );
+  assert.deepEqual(result.files, [file, path.join(root, 'dep.mjs')]);
+  assert.ok(
+    result.ms >= 0 && result.rssMB > 0 && Number.isFinite(result.deltaMB),
+  );
+});
+
+test('smoke imports follow the aggregate, named entries and optional peers', () => {
+  const aggregate = { name: a, dependencies: { [b]: '*' } };
+  const names = [
+    a,
+    b,
+    '@nestjs-yalc/tool',
+    '@nestjs-yalc/c/directory',
+    '@nestjs-yalc/d',
+  ];
+  const entries = names.map((name) => ({
+    name,
+    optional: name.endsWith('/d') ? ['driver'] : [],
+  }));
+  assert.deepEqual(
+    smokeEntries(entries, aggregate).map((item) => item.name),
+    [a, b, '@nestjs-yalc/c/directory', '@nestjs-yalc/d'],
   );
 });

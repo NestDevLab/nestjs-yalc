@@ -255,12 +255,12 @@ export class YalcEventService<
     error: YalcDomainError<C>,
     mapping: DomainErrorMapping<C>,
   ): DefaultError {
-    const mapped = domainHttpOptions(error, mapping);
-    const options: IErrorEventOptions<TFormatter> = mapped;
-    return this.errorHttp(
+    const { errorClass, ...options } = domainHttpOptions(error, mapping);
+    return this.reportHttpError(
       error.code,
-      mapped.errorClass.defaultStatusCode,
-      options as TErrorOptions,
+      errorClass.defaultStatusCode,
+      errorClass,
+      options,
     );
   }
 
@@ -273,8 +273,20 @@ export class YalcEventService<
     options?: TErrorOptions,
   ): any {
     const httpCode: HttpStatusCodes = errorCode;
-    const selectedError =
-      httpStatusCodeToErrors[httpCode] ?? InternalServerError;
+    return this.reportHttpError(
+      eventName,
+      errorCode,
+      httpStatusCodeToErrors[httpCode] ?? InternalServerError,
+      options,
+    );
+  }
+
+  private reportHttpError(
+    eventName: Parameters<TFormatter> | string,
+    errorCode: number,
+    selectedError: typeof DefaultError,
+    options?: IErrorEventOptions<TFormatter>,
+  ) {
     const mergedOptions = this.applyLoggerLevel(
       applyAwaitOption(this.buildErrorOptions(options, selectedError)),
       getLogLevelByStatus(errorCode),

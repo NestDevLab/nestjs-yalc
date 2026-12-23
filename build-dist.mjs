@@ -66,12 +66,15 @@ const frameworkTypeExports = workspacePackages.filter(({ pkg }) => {
   );
 });
 
-const rewriteInternalDependencies = (dependencies) => {
+const rewriteInternalDependencies = (dependencies, peerMeta) => {
   if (!dependencies) return dependencies;
 
   return Object.fromEntries(
     Object.entries(dependencies).map(([name, version]) => {
-      if (!internalPackageNames.has(name)) return [name, version];
+      // Optional integrations may require the next release even before
+      // Changesets updates the workspace version. Preserve their contract.
+      if (!internalPackageNames.has(name) || peerMeta?.[name]?.optional)
+        return [name, version];
       return [name, `^${workspacePackageVersions.get(name) ?? rootVersion}`];
     }),
   );
@@ -308,6 +311,7 @@ for (const workspace of packages) {
   if (pkg.peerDependencies) {
     distPkg.peerDependencies = rewriteInternalDependencies(
       pkg.peerDependencies,
+      pkg.peerDependenciesMeta,
     );
   }
 

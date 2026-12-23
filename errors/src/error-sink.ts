@@ -6,6 +6,8 @@ export function createErrorEmitter() {
 }
 
 export const defaultErrorEmitter = createErrorEmitter();
+// Each installed copy owns a separate sink. Keep Errors deduplicated so
+// EventManager registers on the same instance that creates DefaultError.
 let resolveSink = () => defaultErrorEmitter;
 
 export function registerErrorSink(sink: () => EventEmitter2) {

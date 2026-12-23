@@ -89,17 +89,31 @@ the checks again. The update command leaves graph exceptions untouched.
 
 After building on Node 24, run `npm run check:package-imports`. The check
 walks built imports and re-exports, including literal dynamic imports and
-`require` calls, from every runtime root and the `./core`, `./domain` and
-`./domain-error` entries. Reaching an optional peer of the entry package
-fails the build. Declare optional peers in `peerDependenciesMeta`.
+`require` calls, from every runtime root and named runtime export (including
+`./directory`). Wildcard paths are followed when imported. Type declarations
+are excluded. The check collects optional peers from every workspace reached,
+even when the entry uses only a deep file in that workspace.
+
+An optional peer cannot be loaded by that workspace or through another
+undeclared import. A different workspace may explicitly require the same
+built package as a dependency. For example, Logger requires EventManager
+even though Errors declares it as an optional integration. Only the requiring
+workspace can make that import. Both checks use the same list and rule.
 
 A disposable npm consumer installs the built packages with `--omit=optional`
-and imports each core entry, the Errors, EventManager, Interfaces, Auth
-and Utils roots, and every root declaring optional peers. Each import runs
-in a fresh process that also blocks copies installed for other packages.
+and rebuilds the native SQLite driver for Health. It imports Framework and
+its runtime packages, every named subpath and every entry with optional
+peers in its closure. Jest tooling outside Framework needs a Jest runtime
+and still gets the static check. Each import runs in a fresh process that
+also blocks hoisted optional peers, even if the importer catches the error.
+
+Before Changesets bumps EventManager, the Errors development dependency
+and the disposable consumer use the local build. The published optional
+peer keeps its declared minimum. A separate offline npm install test checks
+the peer contract without overrides.
 
 Seven fresh processes measure the Errors root. Each run must resolve at most
-1,600 files and load no GraphQL, Nest GraphQL, Nest Swagger or TypeORM modules.
+1,520 files and load no GraphQL, Nest GraphQL, Nest Swagger or TypeORM modules.
 The only permitted CrudGen files are `missing-arguments.error.js` and
 `strings.enum.js`, to preserve the existing constructor identity until it
 moves to Errors. Remove that allowance with the move. Lower the ceiling as
