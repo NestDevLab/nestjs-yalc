@@ -57,6 +57,42 @@ function deepPaths(dir, pkg) {
   return [...paths].sort();
 }
 
+// ESM omits ambiguous star exports. TypeScript's getExportsOfModule
+// keeps the first such symbol, so compare the actual binding identities.
+function runtimeBindings(checker, symbol, ancestors = new Set()) {
+  const bindings = new Map();
+  if (ancestors.has(symbol)) return bindings;
+  ancestors.add(symbol);
+  for (const item of checker.getExportsOfModule(symbol)) {
+    if (symbol.exports.has(item.escapedName)) {
+      bindings.set(
+        item.name,
+        item.flags & ts.SymbolFlags.Alias
+          ? checker.getAliasedSymbol(item)
+          : item,
+      );
+    }
+  }
+  for (const star of symbol.exports.get(ts.InternalSymbolName.ExportStar)
+    ?.declarations ?? []) {
+    const target = checker.getSymbolAtLocation(star.moduleSpecifier);
+    if (!target)
+      throw new Error(`Unresolved star export: ${star.moduleSpecifier.text}`);
+    for (const [name, binding] of runtimeBindings(checker, target, ancestors)) {
+      if (
+        name === 'default' ||
+        symbol.exports.has(ts.escapeLeadingUnderscores(name))
+      )
+        continue;
+      if (bindings.has(name) && bindings.get(name) !== binding)
+        bindings.set(name, null);
+      else bindings.set(name, binding);
+    }
+  }
+  ancestors.delete(symbol);
+  return bindings;
+}
+
 // Keep the compiler inside dist. In particular, framework's export stars
 // must see these built packages, never the source workspace symlinks.
 function rootExports(entries, runtime) {
@@ -80,13 +116,12 @@ function rootExports(entries, runtime) {
   return new Map(
     [...entries].map(([name, file]) => {
       const symbol = checker.getSymbolAtLocation(program.getSourceFile(file));
-      return [
-        name,
-        checker
-          .getExportsOfModule(symbol)
-          .map((item) => item.name)
-          .sort(),
-      ];
+      const names = runtime
+        ? [...runtimeBindings(checker, symbol)]
+            .filter(([, binding]) => binding)
+            .map(([key]) => key)
+        : checker.getExportsOfModule(symbol).map((item) => item.name);
+      return [name, names.sort()];
     }),
   );
 }

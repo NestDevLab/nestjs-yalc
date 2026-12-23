@@ -252,3 +252,25 @@ test('the checked-in list must fit the committed base, even after a same-count r
     ),
   );
 });
+
+test('ESM export stars omit conflicting names and keep shared bindings and explicit overrides', (t) => {
+  const dir = fixture(t, {
+    'package.json': {
+      name: a,
+      type: 'module',
+      types: './index.d.ts',
+      exports: { '.': './index.js' },
+    },
+    'index.js':
+      "export * from './barrel.js'; export {override} from './one.js';",
+    'barrel.js':
+      "export * from './one.js'; export * from './two.js'; export * from './index.js';",
+    'one.js': 'export const clash=1, override=1, shared=1; export default 1;',
+    'two.js':
+      "export const clash=2, override=2; export {shared} from './one.js';",
+    'index.d.ts': 'export declare const shared: number;',
+  });
+  assert.deepEqual(snapshotExports([dir])[a].runtime, ['override', 'shared']);
+  fs.writeFileSync(path.join(dir, 'index.js'), "export * from './missing.js';");
+  assert.throws(() => snapshotExports([dir]), /Unresolved star export/);
+});
