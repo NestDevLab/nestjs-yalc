@@ -37,7 +37,10 @@ export const getPublishOrderedDistPackageDirs = () => {
   const dependencyGraph = new Map(
     Array.from(packageByName.entries()).map(([pkgName, { pkg }]) => [
       pkgName,
-      getInternalDependencyNames(pkg)
+      getInternalDependencyNames(pkg, [
+        'dependencies',
+        'optionalDependencies',
+      ])
         .filter((dependencyName) => packageByName.has(dependencyName))
         .sort(),
     ]),
@@ -96,16 +99,11 @@ const dependencyBlocks = [
   'optionalDependencies',
 ];
 
-const getInternalDependencyNames = (pkg) => {
+const getInternalDependencyNames = (pkg, blocks = dependencyBlocks) => {
   const dependencyNames = new Set();
 
-  for (const dependencyBlock of dependencyBlocks) {
+  for (const dependencyBlock of blocks) {
     for (const dependencyName of Object.keys(pkg[dependencyBlock] ?? {})) {
-      if (
-        dependencyBlock === 'peerDependencies' &&
-        pkg.peerDependenciesMeta?.[dependencyName]?.optional
-      )
-        continue;
       dependencyNames.add(dependencyName);
     }
   }
