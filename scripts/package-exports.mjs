@@ -3,7 +3,11 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
-import { getDistPackageDirs, readJson } from './public-package-manifest.mjs';
+import {
+  getDistPackageDirs,
+  getPackageDependencyName,
+  readJson,
+} from './public-package-manifest.mjs';
 
 // Resolve from inside each built package so Node uses its own exports map.
 // import.meta.resolve alone also returns URLs for missing files.
@@ -59,7 +63,7 @@ function deepPaths(dir, pkg) {
 
 // ESM omits ambiguous star exports. TypeScript's getExportsOfModule
 // keeps the first such symbol, so compare the actual binding identities.
-function runtimeBindings(checker, symbol, ancestors = new Set()) {
+function starBindings(checker, symbol, packages, ancestors = new Set()) {
   const bindings = new Map();
   if (ancestors.has(symbol)) return bindings;
   ancestors.add(symbol);
@@ -75,10 +79,24 @@ function runtimeBindings(checker, symbol, ancestors = new Set()) {
   }
   for (const star of symbol.exports.get(ts.InternalSymbolName.ExportStar)
     ?.declarations ?? []) {
+    const name = star.moduleSpecifier.text;
+    if (
+      !name.startsWith('.') &&
+      !packages.has(getPackageDependencyName(name))
+    ) {
+      const opaque = `* from '${name}'`;
+      bindings.set(opaque, opaque);
+      continue;
+    }
     const target = checker.getSymbolAtLocation(star.moduleSpecifier);
     if (!target)
       throw new Error(`Unresolved star export: ${star.moduleSpecifier.text}`);
-    for (const [name, binding] of runtimeBindings(checker, target, ancestors)) {
+    for (const [name, binding] of starBindings(
+      checker,
+      target,
+      packages,
+      ancestors,
+    )) {
       if (
         name === 'default' ||
         symbol.exports.has(ts.escapeLeadingUnderscores(name))
@@ -93,9 +111,33 @@ function runtimeBindings(checker, symbol, ancestors = new Set()) {
   return bindings;
 }
 
-// Keep the compiler inside dist. In particular, framework's export stars
-// must see these built packages, never the source workspace symlinks.
-function rootExports(entries, runtime) {
+function runtimeExports(entries, packages) {
+  return collectExports(entries, packages, {
+    accepts: (file) => !file.endsWith('.d.ts'),
+    resolveSubpath: (dir, name) => ({ resolvedFileName: resolve(dir, name) }),
+    names: (bindings) =>
+      [...bindings].filter(([, binding]) => binding).map(([name]) => name),
+  });
+}
+
+function declarationExports(entries, packages) {
+  return collectExports(entries, packages, {
+    accepts: () => true,
+    // Resolve as a self-reference to honor the built package's types condition.
+    resolveSubpath: (dir, name, options, host) =>
+      ts.resolveModuleName(name, path.join(dir, 'index.d.ts'), options, host)
+        .resolvedModule,
+    names(bindings, checker, symbol) {
+      // TypeScript enumerates the declared types but omits unresolved stars.
+      const names = checker.getExportsOfModule(symbol).map((item) => item.name);
+      return names.concat(
+        [...bindings.keys()].filter((name) => name.startsWith("* from '")),
+      );
+    },
+  });
+}
+
+function collectExports(entries, packages, { accepts, resolveSubpath, names }) {
   const options = {
     allowJs: true,
     noLib: true,
@@ -103,25 +145,27 @@ function rootExports(entries, runtime) {
     moduleResolution: ts.ModuleResolutionKind.Bundler,
   };
   const host = ts.createCompilerHost(options);
+  const dirs = [...packages.values()];
   host.fileExists = (file) =>
-    (!runtime || !file.endsWith('.d.ts')) && ts.sys.fileExists(file);
+    accepts(file) &&
+    dirs.some((dir) => file.startsWith(dir + path.sep)) &&
+    ts.sys.fileExists(file);
   host.resolveModuleNames = (names, file) =>
     names.map((name) => {
-      if (entries.has(name)) return { resolvedFileName: entries.get(name) };
       if (name.startsWith('.'))
         return ts.resolveModuleName(name, file, options, host).resolvedModule;
+      const dir = packages.get(getPackageDependencyName(name));
+      if (!dir) return;
+      if (entries.has(name)) return { resolvedFileName: entries.get(name) };
+      return resolveSubpath(dir, name, options, host);
     });
   const program = ts.createProgram([...entries.values()], options, host);
   const checker = program.getTypeChecker();
   return new Map(
     [...entries].map(([name, file]) => {
       const symbol = checker.getSymbolAtLocation(program.getSourceFile(file));
-      const names = runtime
-        ? [...runtimeBindings(checker, symbol)]
-            .filter(([, binding]) => binding)
-            .map(([key]) => key)
-        : checker.getExportsOfModule(symbol).map((item) => item.name);
-      return [name, names.sort()];
+      const bindings = starBindings(checker, symbol, packages);
+      return [name, names(bindings, checker, symbol).sort()];
     }),
   );
 }
@@ -129,12 +173,14 @@ function rootExports(entries, runtime) {
 export function snapshotExports(dirs = getDistPackageDirs()) {
   if (!dirs.length)
     throw new Error('Run npm run build before checking package exports');
+  const packages = new Map();
   const js = new Map();
   const commonJS = new Map();
   const declarations = new Map();
   const deep = new Map();
   for (const dir of dirs) {
     const pkg = readJson(path.join(dir, 'package.json'));
+    packages.set(pkg.name, dir);
     const root = resolve(dir, pkg.name);
     if (!root.endsWith('.d.ts')) {
       if (pkg.type === 'module') js.set(pkg.name, root);
@@ -148,8 +194,8 @@ export function snapshotExports(dirs = getDistPackageDirs()) {
     declarations.set(pkg.name, path.resolve(dir, pkg.types));
     deep.set(pkg.name, deepPaths(dir, pkg));
   }
-  const runtime = rootExports(js, true);
-  const types = rootExports(declarations, false);
+  const runtime = runtimeExports(js, packages);
+  const types = declarationExports(declarations, packages);
   return Object.fromEntries(
     [...deep.keys()].sort().map((name) => [
       name,

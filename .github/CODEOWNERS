@@ -1,0 +1,5 @@
+/.github/ @Yehonal
+/scripts/package-graph* @Yehonal
+/scripts/package-exports* @Yehonal
+/scripts/check-package-graph.mjs @Yehonal
+/scripts/package-graph-exceptions.json @Yehonal

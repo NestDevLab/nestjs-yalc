@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import ts from 'typescript';
 import {
@@ -6,8 +7,7 @@ import {
   readJson,
 } from './public-package-manifest.mjs';
 
-const testFile =
-  /(^|\/)(__tests__|__mocks__|tests?)\/|\.(spec|test)\.[cm]?[jt]sx?$/;
+const testFile = /(^|\/)(__tests__|__mocks__)\/|\.(spec|test)\.[cm]?[jt]sx?$/;
 
 // Keep the original literal's position so two imports from the same module
 // can have different classifications, including decorator metadata use.
@@ -36,7 +36,7 @@ function moduleReferences(source) {
   return references;
 }
 
-export function scanWorkspaces(root) {
+function discoverWorkspaces(root) {
   const workspaces = readJson(path.join(root, 'package.json'))
     .workspaces.map((dir) => ({
       dir: path.resolve(root, dir),
@@ -57,54 +57,67 @@ export function scanWorkspaces(root) {
       )
       .filter((file) => owner(file).dir === dir);
   });
+  return { files, owner };
+}
+
+function classify(file, options) {
+  const text = ts.sys.readFile(file);
+  const source = ts.createSourceFile(file, text, options.target);
+  const references = moduleReferences(source);
+  if (!references.length) return [];
+  const emitted = new Set();
+  if (!source.isDeclarationFile) {
+    ts.transpileModule(text, {
+      fileName: file,
+      compilerOptions: options,
+      transformers: {
+        after: [
+          () => (output) => {
+            for (const ref of moduleReferences(output))
+              emitted.add(ts.getOriginalNode(ref).pos);
+            return output;
+          },
+        ],
+      },
+    });
+  }
+
+  return references.map((literal) => ({
+    specifier: literal.text,
+    runtime: emitted.has(literal.pos),
+  }));
+}
+
+function targetPackage(specifier, file, options, owner) {
+  if (!specifier.startsWith('.')) return getPackageDependencyName(specifier);
+  const resolved =
+    ts.resolveModuleName(specifier, file, options, ts.sys).resolvedModule
+      ?.resolvedFileName ?? path.resolve(path.dirname(file), specifier);
+  return owner(resolved)?.pkg.name ?? '<outside workspaces>';
+}
+
+function isDeclared(pkg, name, test) {
+  return Boolean(
+    pkg.dependencies?.[name] ||
+    pkg.peerDependencies?.[name] ||
+    (test && pkg.devDependencies?.[name]),
+  );
+}
+
+export function scanWorkspaces(root) {
+  const { files, owner } = discoverWorkspaces(root);
   const { compilerOptions } = readJson(path.join(root, 'tsconfig.json'));
   const { options } = ts.convertCompilerOptionsFromJson(compilerOptions, root);
   const imports = [];
   for (const file of files) {
-    const text = ts.sys.readFile(file);
-    const source = ts.createSourceFile(file, text, options.target);
     const { pkg } = owner(file);
     const relative = path.relative(root, file).split(path.sep).join('/');
-    const references = moduleReferences(source);
-    if (!references.length) continue;
-    const emitted = new Set();
-    if (!source.isDeclarationFile) {
-      ts.transpileModule(text, {
-        fileName: file,
-        compilerOptions: options,
-        transformers: {
-          after: [
-            () => (output) => {
-              for (const ref of moduleReferences(output))
-                emitted.add(ts.getOriginalNode(ref).pos);
-              return output;
-            },
-          ],
-        },
-      });
-    }
-    for (const literal of references) {
-      const specifier = literal.text;
+    const test = testFile.test(relative);
+    for (const { specifier, runtime } of classify(file, options)) {
       const crossing = specifier.startsWith('.');
-      const to = crossing
-        ? owner(
-            ts.resolveModuleName(specifier, file, options, ts.sys)
-              .resolvedModule?.resolvedFileName ??
-              path.resolve(path.dirname(file), specifier),
-          )?.pkg.name
-        : getPackageDependencyName(specifier);
-      if (
-        !to ||
-        to === pkg.name ||
-        (!crossing && !to.startsWith('@nestjs-yalc/'))
-      )
+      const to = targetPackage(specifier, file, options, owner);
+      if (to === pkg.name || (!crossing && !to.startsWith('@nestjs-yalc/')))
         continue;
-      const test = testFile.test(relative);
-      const declared = Boolean(
-        pkg.dependencies?.[to] ||
-        pkg.peerDependencies?.[to] ||
-        (test && pkg.devDependencies?.[to]),
-      );
       imports.push({
         from: pkg.name,
         to,
@@ -112,12 +125,20 @@ export function scanWorkspaces(root) {
         specifier,
         test,
         crossing,
-        declared,
-        runtime: emitted.has(literal.pos),
+        declared: isDeclared(pkg, to, test),
+        runtime,
       });
     }
   }
   return imports;
+}
+
+export function graphReport(imports, current) {
+  return {
+    production: summarize(imports.filter((entry) => !entry.test)),
+    tests: summarize(imports.filter((entry) => entry.test)),
+    exceptions: Object.keys(current.exceptions).length,
+  };
 }
 
 export function summarize(imports) {
@@ -167,12 +188,6 @@ export function summarize(imports) {
 export function checkExceptions(violations, current, baseline) {
   const keys = Object.keys(current.exceptions);
   const errors = [];
-  if (
-    keys.length !== current.baselineCount ||
-    keys.length > baseline.baselineCount
-  ) {
-    errors.push('Invalid exception count');
-  }
   for (const id of keys) {
     if (!Object.hasOwn(baseline.exceptions, id))
       errors.push(`Added exception: ${id}`);
@@ -183,4 +198,36 @@ export function checkExceptions(violations, current, baseline) {
     if (!keys.includes(id)) errors.push(`Unapproved violation: ${id}`);
   }
   return errors;
+}
+
+export const exceptionsPath = 'scripts/package-graph-exceptions.json';
+export function committedBaseline(
+  current,
+  git,
+  env,
+  bootstrapDigest = '374987d43e22fa51c740af024f9da498ad5996e95c0bb0cdd4410197cc06bc1b',
+) {
+  const base =
+    env.PACKAGE_GRAPH_BASE ||
+    (git('branch', '-r', '--list', 'origin/dev')
+      ? git('merge-base', 'HEAD', 'origin/dev')
+      : 'HEAD');
+  if (
+    env.GITHUB_EVENT_NAME === 'pull_request' &&
+    git('rev-parse', base) === git('rev-parse', 'HEAD')
+  ) {
+    throw new Error('Pull request base must differ from HEAD');
+  }
+  if (git('ls-tree', '--name-only', base, '--', exceptionsPath)) {
+    return JSON.parse(git('show', `${base}:${exceptionsPath}`));
+  }
+  // TODO after merge: remove the bootstrap digest and fail on a missing base file.
+  const keys = Object.keys(current.exceptions).sort();
+  const digest = createHash('sha256')
+    .update(JSON.stringify(keys))
+    .digest('hex');
+  if (digest !== bootstrapDigest) {
+    throw new Error('Unrecognized initial exception list');
+  }
+  return current;
 }

@@ -1,5 +1,4 @@
 {
-  "baselineCount": 50,
   "exceptions": {
     "cycle @nestjs-yalc/app -> @nestjs-yalc/database": "Existing runtime coupling through app-imports.factory.ts.",
     "cycle @nestjs-yalc/app -> @nestjs-yalc/errors": "Existing runtime coupling through app-bootstrap.helper.ts.",

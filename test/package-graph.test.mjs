@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -5,6 +7,9 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   checkExceptions,
+  committedBaseline,
+  exceptionsPath,
+  graphReport,
   scanWorkspaces,
   summarize,
 } from '../scripts/package-graph.mjs';
@@ -137,8 +142,8 @@ test('reports relative crossings even for types and tracks nested workspace owne
   assert.deepEqual(summarize(refs).typeOnly, [ab]);
 });
 
-const baseline = { baselineCount: 1, exceptions: { [ab]: 'Known dependency' } };
-const empty = { baselineCount: 0, exceptions: {} };
+const baseline = { exceptions: { [ab]: 'Known dependency' } };
+const empty = { exceptions: {} };
 test('requires removal of stale exceptions and allows a smaller baseline', () => {
   assert.deepEqual(checkExceptions([], baseline, baseline), [
     `Stale exception: ${ab}`,
@@ -151,20 +156,11 @@ test('requires removal of stale exceptions and allows a smaller baseline', () =>
 
 test('rejects additions, count increases, substitutions and undocumented entries', () => {
   assert.deepEqual(checkExceptions([ab], baseline, empty), [
-    'Invalid exception count',
     `Added exception: ${ab}`,
   ]);
   assert.deepEqual(
-    checkExceptions(
-      [ba],
-      { baselineCount: 1, exceptions: { [ba]: ' ' } },
-      baseline,
-    ),
+    checkExceptions([ba], { exceptions: { [ba]: ' ' } }, baseline),
     [`Added exception: ${ba}`, `Missing reason: ${ba}`],
-  );
-  assert.deepEqual(
-    checkExceptions([ab], { ...baseline, baselineCount: 2 }, baseline),
-    ['Invalid exception count'],
   );
 });
 
@@ -235,13 +231,11 @@ test('follows dist export stars, wildcards, declarations and explicit subpaths',
 });
 
 test('the checked-in list must fit the committed base, even after a same-count replacement', async () => {
-  const { committedBaseline } =
-    await import('../scripts/check-package-graph.mjs');
   const current = JSON.parse(
     fs.readFileSync('scripts/package-graph-exceptions.json', 'utf8'),
   );
   const keys = Object.keys(current.exceptions);
-  const base = committedBaseline(current);
+  const base = committedBaseline(current, gitAt(process.cwd()), process.env);
   assert.deepEqual(checkExceptions(keys, current, base), []);
   const changed = structuredClone(current);
   delete changed.exceptions[keys[0]];
@@ -273,4 +267,120 @@ test('ESM export stars omit conflicting names and keep shared bindings and expli
   assert.deepEqual(snapshotExports([dir])[a].runtime, ['override', 'shared']);
   fs.writeFileSync(path.join(dir, 'index.js'), "export * from './missing.js';");
   assert.throws(() => snapshotExports([dir]), /Unresolved star export/);
+});
+
+function gitAt(cwd) {
+  return (...args) =>
+    execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+}
+
+test('resolves an explicit base, origin/dev merge base or local HEAD and guards PRs', (t) => {
+  const dir = fixture(t, { 'README.md': 'start' });
+  const git = gitAt(dir);
+  git('init', '-q');
+  function commit(message) {
+    git('add', '.');
+    git(
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.org',
+      'commit',
+      '--no-gpg-sign',
+      '-qm',
+      message,
+    );
+    return git('rev-parse', 'HEAD');
+  }
+  const first = commit('initial');
+  const digest = createHash('sha256')
+    .update(JSON.stringify([ab]))
+    .digest('hex');
+  assert.deepEqual(committedBaseline(baseline, git, {}, digest), baseline);
+  assert.throws(
+    () => committedBaseline(empty, git, {}, digest),
+    /Unrecognized/,
+  );
+  const pr = { GITHUB_EVENT_NAME: 'pull_request' };
+  assert.throws(() => committedBaseline(baseline, git, pr), /differ from HEAD/);
+  fs.mkdirSync(path.join(dir, 'scripts'));
+  const save = (data) =>
+    fs.writeFileSync(path.join(dir, exceptionsPath), JSON.stringify(data));
+  save(baseline);
+  const base = commit('baseline');
+  assert.deepEqual(committedBaseline(empty, git, {}), baseline);
+  git('update-ref', 'refs/remotes/origin/dev', base);
+  save(empty);
+  const head = commit('reduce');
+  assert.deepEqual(committedBaseline(empty, git, pr), baseline);
+  assert.deepEqual(
+    committedBaseline(empty, git, { PACKAGE_GRAPH_BASE: head }),
+    empty,
+  );
+  assert.throws(
+    () => committedBaseline(empty, git, { ...pr, PACKAGE_GRAPH_BASE: head }),
+    /differ from HEAD/,
+  );
+  assert.deepEqual(
+    committedBaseline(
+      baseline,
+      git,
+      { ...pr, PACKAGE_GRAPH_BASE: first },
+      digest,
+    ),
+    baseline,
+  );
+});
+
+test('rejects paths outside any workspace and keeps test and tests directories in production', (t) => {
+  const refs = scan(t, "import '../../shared/file.js';", '', {
+    'shared/file.ts': 'export {}',
+    'a/src/test/one.ts': "import '@nestjs-yalc/c';",
+    'a/src/tests/two.ts': "import '@nestjs-yalc/d';",
+    'a/src/nested/unit.test.ts': "import '@nestjs-yalc/e';",
+  });
+  const report = graphReport(refs, baseline);
+  assert.equal(report.exceptions, 1);
+  assert.deepEqual(report.production.violations, [
+    'relative a/src/index.ts -> ../../shared/file.js',
+    'undeclared @nestjs-yalc/a -> @nestjs-yalc/c',
+    'undeclared @nestjs-yalc/a -> @nestjs-yalc/d',
+  ]);
+  assert.equal(report.tests.imports, 1);
+});
+
+test('follows sibling deep stars through built exports and preserves third-party stars in both modes', (t) => {
+  const star = `export * from '${b}/graphql/index.js'; export * from 'external/deep';`;
+  const root = fixture(t, {
+    'a/package.json': {
+      name: a,
+      type: 'module',
+      types: './index.d.ts',
+      exports: { '.': './index.js' },
+    },
+    'a/index.js': star,
+    'a/index.d.ts': star,
+    'b/package.json': {
+      name: b,
+      type: 'module',
+      types: './index.d.ts',
+      exports: { '.': './index.js', './*.js': './src/*.js' },
+    },
+    'b/index.js': 'export const root = 1;',
+    'b/index.d.ts': 'export type Root = number;',
+    'b/src/graphql/index.js':
+      "export const field = 1; export * from 'third-party';",
+    'b/src/graphql/index.d.ts':
+      "export type Field = number; export * from 'third-party';",
+  });
+  const dirs = ['a', 'b'].map((dir) => path.join(root, dir));
+  const result = snapshotExports(dirs)[a];
+  const opaque = ["* from 'external/deep'", "* from 'third-party'"];
+  assert.deepEqual(result.runtime, [...opaque, 'field']);
+  assert.deepEqual(result.declarations, [...opaque, 'Field']);
+  fs.writeFileSync(
+    path.join(root, 'a/index.d.ts'),
+    "export * from './missing.js';",
+  );
+  assert.throws(() => snapshotExports(dirs), /Unresolved star export/);
 });
