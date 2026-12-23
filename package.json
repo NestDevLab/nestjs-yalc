@@ -1,7 +1,7 @@
 {
   "name": "@nestjs-yalc/framework",
   "type": "module",
-  "version": "1.4.1",
+  "version": "2.0.0",
   "description": "NestJS - Yet Another Library Collection",
   "repository": {
     "type": "git",

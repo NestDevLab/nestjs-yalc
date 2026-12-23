@@ -39,7 +39,14 @@ function fixture(t, overrides = {}) {
       const filename = dir + '.tgz';
       const path = join(args.at(-1), filename);
       writeFileSync(join(root, 'package/package.json'), JSON.stringify(pkg));
-      execFileSync('tar', ['-czf', path, '-C', root, 'package/package.json']);
+      const paths = ['package/package.json'];
+      if (overrides.withTests === dir) {
+        const tests = 'package/src/__tests__/fixtures';
+        mkdirSync(join(root, tests), { recursive: true });
+        writeFileSync(join(root, tests, 'sample.js'), 'export {};');
+        paths.push(tests);
+      }
+      execFileSync('tar', ['-czf', path, '-C', root, ...paths]);
       const integrity = hash(readFileSync(path));
       files.set(pkg.name, { integrity, path });
       return {
@@ -340,5 +347,15 @@ test('a registry disappearance cannot widen a staged publication plan', (t) => {
   options.identical = false;
   const digest = hash(readFileSync(join(f.stage, 'index.json')));
   assert.throws(() => f.run([...args, '--from-stage', digest]), /was skipped/);
+  assert.ok(!f.calls.some(([, cmd]) => cmd === 'publish'));
+});
+
+test('test fixtures in the archive block the whole batch even when pack metadata omits them', (t) => {
+  const f = fixture(t, { withTests: 'crud-gen' });
+  assert.throws(
+    () => f.run([...live, '--dry-run', '--stage', f.stage]),
+    /crud-gen.*__tests__/,
+  );
+  assert.throws(() => f.run(live), /crud-gen.*__tests__/);
   assert.ok(!f.calls.some(([, cmd]) => cmd === 'publish'));
 });

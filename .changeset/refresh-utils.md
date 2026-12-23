@@ -2,4 +2,4 @@
 "@nestjs-yalc/utils": patch
 ---
 
-Update the Axios dependency range to ^1.20.0.
+Update the Axios range and its status-code types for ^1.20.0.

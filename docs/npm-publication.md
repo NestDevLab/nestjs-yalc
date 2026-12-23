@@ -35,6 +35,24 @@ missing that file, or when the README contains Jekyll front matter, Liquid
 expressions, or landing-page HTML. `docs/README.md` is the documentation site
 landing page and must not be used as an npm README fallback.
 
+## Framework 2.0.0 release order
+
+Publish `@nestjs-yalc/framework@2.0.0` only after the Changesets version PR
+merges into protected `dev`. Build from that merge so the generated dependency
+ranges reflect the approved workspace versions. The aggregate continues to
+re-export Audit, including its 2.0.0 removal of in-process mutation-journal
+retention cleanup and scheduling. The root version and changelog are maintained
+separately until root versioning is automated.
+
+A green push preview checks collisions for the proposed post-Changesets
+versions. The versions committed before the version PR may still collide.
+Manual and tag releases use the versions committed at their selected SHA.
+
+The production build excludes `__tests__` directories. The publication plan
+rejects any archive containing a `__tests__` path component, including on
+staged reuse. Block CrudGen 1.5.1 until its packed archive is free of
+`src/__tests__/fixtures`. Check the archive again after any rebuild.
+
 ## Release commands
 
 Run the full checks before any publication:

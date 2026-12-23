@@ -1,9 +1,14 @@
-Rev: 1.4.1
+Rev: 2.0.0
 =============
+
+## Breaking changes
+
+* The framework re-exports all of `@nestjs-yalc/audit` 2.0.0, which removes in-process mutation-journal retention cleanup and scheduling. Run retention from a coordinated host command that records failures.
 
 ## Changes
 
-* Include authentication and health in the aggregate framework exports.
+* Update `@nestjs-yalc/app` to 1.4.0 for Swagger document options and the Fastify adapter fix.
+* Re-export the public entries of `@nestjs-yalc/auth` and `@nestjs-yalc/health`.
 
 Rev: 1.4.0
 =============

@@ -97,6 +97,11 @@ function verifyArchive(dir, { filename, integrity }) {
   const file = join(dir, filename);
   if (digest(readFileSync(file)) !== integrity)
     throw new Error(`Archive integrity mismatch for ${filename}`);
+  const entries = execFileSync('tar', ['-tzf', file], { encoding: 'utf8' });
+  if (
+    entries.split('\n').some((entry) => entry.split('/').includes('__tests__'))
+  )
+    throw new Error(`Archive ${filename} contains a __tests__ path.`);
   return file;
 }
 
