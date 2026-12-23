@@ -372,6 +372,32 @@ test('follows sibling deep stars through built exports and preserves third-party
   assert.throws(() => snapshotExports(dirs), /Unresolved star export/);
 });
 
+test('a declared dependency still requires a published specifier across workspaces', (t) => {
+  const refs = scan(
+    t,
+    `import 'b/src/class.helper.js';
+     import '${b}/class.helper.js';
+     import 'unresolved-external';`,
+    '',
+    {
+      'tsconfig.json': {
+        compilerOptions: { baseUrl: '.', module: 'NodeNext', target: 'ESNext' },
+      },
+      'b/src/class.helper.ts': 'export {};',
+    },
+  );
+  assert.equal(refs.length, 2);
+  assert.ok(refs.every((ref) => ref.declared));
+  const graph = summarize(refs);
+  assert.deepEqual(graph.runtime, [ab]);
+  assert.deepEqual(graph.violations, [
+    'bare a/src/index.ts -> b/src/class.helper.js',
+  ]);
+  assert.deepEqual(checkExceptions(graph.violations, empty, empty), [
+    'Unapproved violation: bare a/src/index.ts -> b/src/class.helper.js',
+  ]);
+});
+
 test('resolves bare baseUrl imports across source files and runtime forms', (t) => {
   const refs = scan(
     t,
@@ -396,6 +422,8 @@ test('resolves bare baseUrl imports across source files and runtime forms', (t) 
   assert.equal(graph.imports, 6);
   assert.deepEqual(graph.cycles, [[a, b]]);
   assert.deepEqual(graph.violations, [
+    'bare a/src/index.ts -> b/src/index.js',
+    'bare b/src/index.ts -> a/src/index.js',
     `cycle ${ab}`,
     `cycle ${ba}`,
     `undeclared ${ab}`,
@@ -431,7 +459,16 @@ test('maps exact and wildcard aliases to the owning workspace, including erased 
   const { production, tests } = graphReport(refs, empty);
   assert.equal(production.imports, 4);
   assert.deepEqual(production.typeOnly, [ab]);
-  assert.deepEqual(production.violations, [`undeclared ${ab}`]);
+  assert.deepEqual(production.violations, [
+    'bare a/src/index.ts -> nestjs-yalc',
+    'bare a/src/index.ts -> nestjs-yalc/deep.js',
+    'bare b/src/index.ts -> a/src/index.js',
+    `undeclared ${ab}`,
+  ]);
+  assert.deepEqual(tests.violations, [
+    'bare a/src/unit.spec.ts -> nestjs-yalc/deep.js',
+    `undeclared ${ab}`,
+  ]);
   assert.deepEqual(tests.runtime, [ab]);
 });
 
@@ -466,6 +503,8 @@ test('omits test-only deep paths while preserving production lookalikes', (t) =>
     'index.d.ts': 'export {};',
     'src/__tests__/example.js': '',
     'src/fixtures/example.js': '',
+    'src/fixture/data.js': '',
+    'src/__mocks__/service.js': '',
     'src/__fixtures__/data.json': '',
     'src/nested/service.spec.d.ts': '',
     'src/service.test.js.map': '',
@@ -474,7 +513,11 @@ test('omits test-only deep paths while preserving production lookalikes', (t) =>
     'src/service.testing.js': '',
   });
   assert.deepEqual(snapshotExports([dir])[a].paths, [
+    './example',
+    './fixture/data.js',
     './fixtures-helper.js',
+    './fixtures/example',
+    './fixtures/example.js',
     './service.testing.js',
     './test/service.js',
   ]);

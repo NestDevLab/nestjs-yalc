@@ -118,6 +118,8 @@ function targetPackage(specifier, file, options, owner, cache) {
   // Prefer ESM so a built workspace directory cannot shadow an installed
   // package such as graphql. Also check extensionless baseUrl and paths imports.
   const resolved = resolve(ts.ModuleKind.ESNext) ?? resolve();
+  // An unresolved bare name has no known workspace owner. Leave missing
+  // modules to the compiler instead of guessing from a directory name.
   if (resolved && !resolved.isExternalLibraryImport)
     return owner(resolved.resolvedFileName)?.pkg.name;
 }
@@ -145,7 +147,6 @@ export function scanWorkspaces(root) {
     const relative = path.relative(root, file).split(path.sep).join('/');
     const test = testFile.test(relative);
     for (const { specifier, runtime } of classify(file, options)) {
-      const crossing = specifier.startsWith('.');
       const to = targetPackage(specifier, file, options, owner, cache);
       if (!to || to === pkg.name) continue;
       imports.push({
@@ -154,7 +155,8 @@ export function scanWorkspaces(root) {
         file: relative,
         specifier,
         test,
-        crossing,
+        // TypeScript leaves baseUrl and paths specifiers in published output.
+        crossing: !specifier.startsWith('@nestjs-yalc/'),
         declared: isDeclared(pkg, to, test),
         runtime,
       });
@@ -193,8 +195,12 @@ export function summarize(imports) {
     } else {
       types.add(edge);
     }
-    if (crossing) violations.add(`relative ${file} -> ${specifier}`);
-    else if (!declared) violations.add(`undeclared ${edge}`);
+    if (specifier.startsWith('.')) {
+      violations.add(`relative ${file} -> ${specifier}`);
+    } else {
+      if (crossing) violations.add(`bare ${file} -> ${specifier}`);
+      if (!declared) violations.add(`undeclared ${edge}`);
+    }
   }
   const cycles = getStronglyConnectedComponents(graph).filter(
     (group) => group.length > 1,

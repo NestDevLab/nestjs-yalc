@@ -17,7 +17,12 @@ const snapshotPath = 'test/fixtures/package-exports.json';
 const git = (...args) =>
   execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8' }).trim();
 
-requireGraphRuntime(process.versions.node);
+try {
+  requireGraphRuntime(process.versions.node);
+} catch (error) {
+  process.stderr.write(error.message + '\n');
+  process.exit(1);
+}
 
 if (process.argv.includes('--update-exports')) {
   fs.writeFileSync(

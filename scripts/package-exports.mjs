@@ -27,7 +27,7 @@ function resolve(dir, specifier) {
 }
 
 const testPath =
-  /(^|\/)(__tests__|__mocks__|__fixtures?__|fixtures?)(\/|$)|\.(spec|test)\.[^/]+$/i;
+  /(^|\/)(__tests__|__mocks__|__fixtures__)(\/|$)|\.(spec|test)\.[^/]+$/i;
 
 function deepPaths(dir, pkg) {
   const paths = new Set();

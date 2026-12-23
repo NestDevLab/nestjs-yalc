@@ -32,10 +32,17 @@ named `dist` or `var` inside `src` can contain application source, so the
 scanner includes them. It skips workspace-level build output and dependencies.
 
 TypeScript resolves bare imports through `baseUrl` and `paths`, including
-`nestjs-yalc` and its subpaths. If the file belongs to another workspace,
-the scanner checks declarations and cycles using that workspace's package
-name. ESM resolution takes precedence so a built workspace directory does
-not shadow an installed package with the same name. The scanner uses
+`nestjs-yalc` and its subpaths. Cross-workspace imports must use the
+published `@nestjs-yalc/` name, even for declared dependencies. TypeScript
+leaves bare aliases in emitted code, where consumers cannot resolve them.
+For example, use `@nestjs-yalc/utils/class.helper.js` instead of
+`utils/src/class.helper.js`. The scanner reports each bare crossing by
+file and specifier and still checks declarations and cycles.
+
+ESM resolution takes precedence so a built workspace directory does
+not shadow an installed package with the same name. Unresolved bare
+names outside `@nestjs-yalc/` have no known owner and are left to
+TypeScript. The scanner uses
 TypeScript's isolated emit with the repository compiler options to see which
 imports survive, including uses in decorator metadata. A package pair is
 runtime if any import survives. Only runtime edges form cycles. Both kinds
@@ -59,7 +66,7 @@ changes and review edits to the checks separately.
 
 Each entry in `scripts/package-graph-exceptions.json` identifies one edge
 inside a multi-package runtime component, one undeclared package pair, or
-one relative import by file and specifier. This catches new edges inside
+one relative or bare crossing by file and specifier. This catches new edges inside
 an existing cycle. When fixing a violation, remove its entry. The count
 comes from the keys. Breaking one cycle can make several entries stale. Remove all of them.
 
@@ -76,9 +83,10 @@ base is HEAD.
 `test/fixtures/package-exports.json` records sorted runtime and declaration
 names at each built package root. The checker expands explicit and wildcard
 subpaths from the distribution, including CrudGen's `./*`, and checks Node
-resolution and file existence. The deep path list excludes test and mock
-directories, fixture directories and `*.spec.*` and `*.test.*` files, including
-their declarations and source maps. This does not change archive contents
+resolution and file existence. The deep path list excludes `__tests__`,
+`__mocks__`, `__fixtures__`, and `*.spec.*` and `*.test.*` files, including
+their declarations and source maps. Ordinary `fixture/` and `fixtures/`
+directories stay covered. This does not change archive contents
 or exclude root exports. Removal of a tracked name, subpath or package fails.
 Sibling re-exports resolve through built package maps. Unresolved local
 stars fail in either mode. A third-party star appears as `* from 'module'`
