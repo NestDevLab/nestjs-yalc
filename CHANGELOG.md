@@ -1,3 +1,10 @@
+Rev: 1.4.1
+=============
+
+## Changes
+
+* Include authentication and health in the aggregate framework exports.
+
 Rev: 1.4.0
 =============
 
