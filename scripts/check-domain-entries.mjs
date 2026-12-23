@@ -1,3 +1,4 @@
+import ts from 'typescript';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -32,22 +33,76 @@ function closure(root) {
   return names.slice(1);
 }
 
+const baseline = JSON.parse(
+  fs.readFileSync(new URL('./domain-closure.json', import.meta.url)),
+);
 for (const root of ['interfaces', 'errors', 'database']) {
   const installed = closure(root);
-  console.log(`${root} installed dependency closure: ${new Set(installed).size} names, ${installed.length} installations`);
-  if (root === 'interfaces') {
-    assert(
-      installed.every((name) => name === 'tslib') && installed.length <= 1,
-      `Unexpected interfaces dependencies: ${installed.join(', ')}`,
-    );
+  console.log(
+    root,
+    'installed dependency closure:',
+    new Set(installed).size,
+    'names,',
+    installed.length,
+    'installations',
+  );
+  const remaining = [...baseline[root]];
+  for (const name of installed) {
+    const index = remaining.indexOf(name);
+    assert(index >= 0, root + ' closure grew: ' + name);
+    remaining.splice(index, 1);
   }
 }
-assert.doesNotMatch(
-  fs.readFileSync('interfaces/dist/src/domain-error.d.ts', 'utf8'),
-  /@nestjs\/common/,
-);
-
 const base = '@nestjs-yalc/interfaces/domain-error';
+function scan(file, source, allowed) {
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  assert.equal(tree.parseDiagnostics.length, 0, file);
+  assert.doesNotMatch(source, /^\s*\/\/\/\s*<reference\b/m);
+  function visit(node) {
+    if (ts.isExportDeclaration(node) && node.moduleSpecifier) {
+      assert.equal(node.moduleSpecifier.text, allowed, file);
+    }
+    assert(
+      !(
+        ts.isImportDeclaration(node) ||
+        ts.isImportEqualsDeclaration(node) ||
+        ts.isImportTypeNode(node) ||
+        node.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isCallExpression(node) &&
+          node.expression.getText(tree) === 'require')
+      ),
+      file,
+    );
+    ts.forEachChild(node, visit);
+  }
+  visit(tree);
+}
+for (const file of [
+  'interfaces/src/domain-error.ts',
+  'interfaces/dist/src/domain-error.d.ts',
+  'errors/src/domain.ts',
+]) {
+  scan(
+    file,
+    fs.readFileSync(file, 'utf8'),
+    file.startsWith('errors/') ? base : null,
+  );
+}
+for (const bad of [
+  "import type {X} from './nestjs.type.js'",
+  '/// <reference types="node" />',
+  "type X = import('./x.js').X",
+  "function load(){return import('./index.js')}",
+])
+  assert.throws(() => scan('sample.d.ts', bad, null));
+const local = await import(base);
+const copy = await import(import.meta.resolve(base) + '?duplicate');
+const duplicate = new copy.YalcDomainError('test', 'message');
+assert(
+  duplicate instanceof copy.YalcDomainError &&
+    !(duplicate instanceof local.YalcDomainError) &&
+    local.isYalcDomainError(duplicate),
+);
 for (const entry of [base, '@nestjs-yalc/errors/domain']) {
   const samples = [];
   for (let i = 0; i < 7; i++) {
