@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { stagedTarballs } from './publication-plan.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -155,6 +156,8 @@ try {
 
 function packDistPackages(destinationDir) {
   const packageDirs = getPublishOrderedDistPackageDirs();
+  const stage = args.get('stage');
+  const prepared = stage ? stagedTarballs(stage, process.env.PLAN) : new Map();
   const tarballs = new Map();
 
   if (packageDirs.length === 0) {
@@ -167,6 +170,10 @@ function packDistPackages(destinationDir) {
       throw new Error(`${pkg.name} is not publishable:\n- ${errors.join('\n- ')}`);
     }
 
+    if (prepared.has(pkg.name)) {
+      tarballs.set(pkg.name, prepared.get(pkg.name));
+      continue;
+    }
     const result = run(
       'npm',
       ['pack', '--json', '--pack-destination', destinationDir],
