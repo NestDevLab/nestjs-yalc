@@ -60,6 +60,7 @@
     "app",
     "audit",
     "auth",
+    "authorization",
     "crud-gen",
     "api-strategy",
     "aws-helpers",
