@@ -78,7 +78,7 @@ jobs:
         run: npm run ci:checks
 
       - name: Validate public package tarballs
-        run: npm run pack:dry-run
+        run: node scripts/pack-public-packages.mjs
 
       - name: Validate npm publish metadata
         id: preview
@@ -103,7 +103,9 @@ jobs:
           echo "plan=sha512-$digest" >> "$GITHUB_OUTPUT"
 
       - name: Run tarball consumer smoke test
-        run: npm run smoke:public:tarball
+        env:
+          PLAN: ${{ steps.preview.outputs.plan }}
+        run: node scripts/smoke-public-packages.mjs --source=tarball --stage="$RUNNER_TEMP/publication"
 
       - name: Save validated publication archives
         if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'

@@ -122,6 +122,15 @@ function readStage(destination, expected) {
   return entries;
 }
 
+export function stagedTarballs(destination, expected) {
+  return new Map(
+    readStage(destination, expected).map(({ pkg, archive }) => [
+      pkg.name,
+      join(destination, archive.filename),
+    ]),
+  );
+}
+
 export function publishPackages(args, packages, npm, log, readManifest) {
   const { values } = parseArgs({
     args,

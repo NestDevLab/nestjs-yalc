@@ -121,12 +121,13 @@ only `sqlite3` so its native binding is available for the runtime check.
 Public npm releases are automated by
 `.github/workflows/npm-publish.yml`. The workflow separates validation from
 publication. The validation job has no npm environment, token, or OIDC
-permission and runs the same release gates as the manual process:
+permission and runs the release gates on the distribution built by CI.
 
 - `npm run ci:checks`
-- `npm run pack:dry-run`
-- `npm run publish:dry-run`
-- `npm run smoke:public:tarball`
+- `node scripts/pack-public-packages.mjs` for full distribution validation
+- A staged preview of the selected packages
+- Tarball consumer smoke tests with the selected archives and locally packed
+  copies of the rest of the distribution
 
 Validation uses `--dry-run --stage <new-directory>` to retain archives and
 a plan. Publication downloads the same run's artifact by ID and uses

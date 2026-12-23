@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { publishPackages } from '../scripts/publication-plan.mjs';
+import { publishPackages, stagedTarballs } from '../scripts/publication-plan.mjs';
 
 const packages = ['database', 'auth', 'crud-gen'].map((dir) => ({
   pkg: { name: '@nestjs-yalc/' + dir, version: '1.0.0' },
@@ -263,6 +263,10 @@ test('tag validation passes the exact archives to publication without rebuilding
     });
   f.run([...args, '--dry-run'], packages, manifest);
   const digest = f.output[0].split(' ').at(-1);
+  assert.deepEqual([...stagedTarballs(f.stage, digest)], [
+    ['@nestjs-yalc/database', join(f.stage, 'database.tgz')],
+    ['@nestjs-yalc/crud-gen', join(f.stage, 'crud-gen.tgz')],
+  ]);
   f.calls.length = 0;
   f.run([...args, '--from-stage', digest], [], manifest);
   assert.deepEqual(
