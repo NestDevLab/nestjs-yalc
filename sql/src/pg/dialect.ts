@@ -30,6 +30,7 @@ export function postgresPool(pool: {
       client.on('error', disconnect);
       client.on('end', disconnect);
       return {
+        isLost: () => lost,
         async query(text, values) {
           if (lost) throw new SqlStorageError('connection');
           return client.query(text, values);
@@ -80,7 +81,7 @@ export const postgresDialect: SqlDialect = {
   sessionLocks: true,
   isolationLevels: levels,
   async begin(client, { isolation, readOnly }) {
-    requireOption(levels.includes(isolation));
+    requireOption(levels.includes(isolation), 'isolation');
     await client.query(
       `BEGIN ISOLATION LEVEL ${isolation} ${readOnly ? 'READ ONLY' : 'READ WRITE'}`,
     );
@@ -89,9 +90,9 @@ export const postgresDialect: SqlDialect = {
     for (const [name, value] of Object.entries(options)) {
       requireOption(
         Object.hasOwn(settings, name) &&
-          Number.isInteger(value) &&
-          value > 0 &&
-          value <= 2147483647,
+          (value === undefined ||
+            (Number.isInteger(value) && value > 0 && value <= 2147483647)),
+        name,
       );
     }
   },
@@ -99,6 +100,7 @@ export const postgresDialect: SqlDialect = {
     const values = { ...options };
     postgresDialect.validateTimeouts(values);
     for (const [name, value] of Object.entries(values)) {
+      if (value === undefined) continue;
       await client.query(
         `SET LOCAL ${settings[name as keyof typeof settings]} = ${value}`,
       );
@@ -119,10 +121,23 @@ export const postgresDialect: SqlDialect = {
           : 'other';
     }
   },
-  async acquireSessionLock(client, key) {
-    await client.query('SELECT pg_advisory_lock($1::bigint)', [
-      migrationKey(key),
-    ]);
+  async acquireSessionLock(client, key, deadline = performance.now() + 30000) {
+    const value = migrationKey(key);
+    let delay = 5;
+    while (performance.now() < deadline) {
+      const { rows } = await client.query(
+        'SELECT pg_try_advisory_lock($1::bigint) AS acquired',
+        [value],
+      );
+      if (rows[0].acquired === true) return;
+      const wait = Math.min(
+        deadline - performance.now(),
+        delay * (0.5 + Math.random() / 2),
+      );
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      delay = Math.min(100, delay * 2);
+    }
+    throw new SqlStorageError('deadline');
   },
   async releaseSessionLock(client, key) {
     const { rows } = await client.query(
@@ -145,8 +160,8 @@ export const postgresDialect: SqlDialect = {
   migrationStore,
 };
 
-function identifier(name: string) {
-  requireOption(/^[A-Za-z_][A-Za-z_0-9]{0,62}$/.test(name));
+function identifier(name: string, option: string) {
+  requireOption(/^[A-Za-z_][A-Za-z_0-9]{0,62}$/.test(name), option);
   return `"${name}"`;
 }
 
@@ -154,30 +169,30 @@ function migrationStore(
   client: SqlClient,
   { schema, table, runnerId }: MigrationTarget,
 ): MigrationStore {
-  const name = `${identifier(schema)}.${identifier(table)}`;
+  const name = `${identifier(schema, 'schema')}.${identifier(table, 'table')}`;
   return {
     async ensure() {
       await client.query(`CREATE TABLE IF NOT EXISTS ${name} (
         migration_id text NOT NULL, step_index bigint NOT NULL, checksum text NOT NULL,
         state text NOT NULL CHECK(state IN ('running','applied','failed')),
-        dirty boolean NOT NULL, started_at timestamptz NOT NULL,
+        dirty boolean NOT NULL, atomic boolean NOT NULL, started_at timestamptz NOT NULL,
         finished_at timestamptz, runner_id text NOT NULL,
         PRIMARY KEY(migration_id,step_index))`);
     },
     async read() {
       const { rows } = await client.query(
-        `SELECT migration_id AS id, step_index::float8 AS index, checksum, state, dirty FROM ${name}`,
+        `SELECT migration_id AS id, step_index::float8 AS index, checksum, state, dirty, atomic FROM ${name}`,
       );
       return rows as unknown as MigrationRow[];
     },
-    async start({ id, index, checksum }) {
+    async start({ id, index, checksum, atomic = false }) {
       await client.query(
         `INSERT INTO ${name}
-        (migration_id,step_index,checksum,state,dirty,started_at,finished_at,runner_id)
-        VALUES ($1,$2,$3,'running',true,clock_timestamp(),NULL,$4)
-        ON CONFLICT(migration_id,step_index) DO UPDATE SET state='running',
+        (migration_id,step_index,checksum,state,dirty,started_at,finished_at,runner_id,atomic)
+        VALUES ($1,$2,$3,'running',true,clock_timestamp(),NULL,$4,$5)
+        ON CONFLICT(migration_id,step_index) DO UPDATE SET state='running',checksum=$3,atomic=$5,
         dirty=true,started_at=clock_timestamp(),finished_at=NULL,runner_id=$4`,
-        [id, index, checksum, runnerId],
+        [id, index, checksum, runnerId, atomic],
       );
     },
     async finish({ id, index }, state) {

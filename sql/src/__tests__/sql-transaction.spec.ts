@@ -40,7 +40,7 @@ function fixture(fail = '') {
       if (text === fail) throw conflict;
       return {
         rowCount: 1,
-        rows: [{ released: true, held: true }],
+        rows: [{ released: true, held: true, acquired: true }],
         command: text,
       };
     },
@@ -155,7 +155,7 @@ test('a rollback command tag on commit is not success', async () => {
     command: 'ROLLBACK',
   });
   expect((await withTransaction(f.pool, pg, replay, ok)).status).toBe(
-    'unknown',
+    'confirmed_abort',
   );
   expect(f.release).toHaveBeenCalledWith(true);
 });
@@ -219,7 +219,7 @@ test('deadline invalidates in-flight work and prevents a late commit', async () 
   );
   await jest.advanceTimersByTimeAsync(5001);
   expect(await result).toMatchObject({
-    status: 'unknown',
+    status: 'confirmed_abort',
     error: { code: 'deadline' },
   });
   await jest.advanceTimersByTimeAsync(200);
@@ -232,7 +232,7 @@ test('check monotonic elapsed time before COMMIT even when callback blocks timer
   const result = await withTransaction(f.pool, pg, replay, async () => {
     jest.advanceTimersByTime(5001);
   });
-  expect(result.status).toBe('unknown');
+  expect(result.status).toBe('confirmed_abort');
   expect(f.queries).not.toContain('COMMIT');
 });
 test('PostgreSQL checkout tracks loss between statements and detaches listeners', async () => {
@@ -301,7 +301,13 @@ test('state SQL quotes identifiers, binds values and checks affected rows', asyn
       (q) => q.includes('"public"."history"') && !q.includes(step.id),
     ),
   ).toBe(true);
-  expect(query.mock.calls[2][1]).toEqual([step.id, 0, 'hash', target.runnerId]);
+  expect(query.mock.calls[2][1]).toEqual([
+    step.id,
+    0,
+    'hash',
+    target.runnerId,
+    false,
+  ]);
   query.mockResolvedValueOnce({ rows: [], rowCount: 0 });
   await expect(store.finish(step, 'failed')).rejects.toMatchObject({
     code: 'drift',

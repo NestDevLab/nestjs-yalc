@@ -65,6 +65,7 @@
     "aws-helpers",
     "data-loader",
     "database",
+    "sql",
     "errors",
     "event-manager",
     "field-middleware",
