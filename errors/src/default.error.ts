@@ -238,14 +238,15 @@ export function formatCause(error?: any): IFormattedCause | undefined {
   let tail = root;
   while (error && !seen.has(error)) {
     seen.add(error);
-    tail.parentCause = {
+    const formatted: IFormattedCause = {
       ...error,
       message: error.message ?? error.toString(),
       stack: error.stack,
       parentCause: undefined,
       cause: undefined,
     };
-    tail = tail.parentCause;
+    tail.parentCause = formatted;
+    tail = formatted;
     error = error.cause;
   }
   return root.parentCause;
