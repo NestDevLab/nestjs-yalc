@@ -143,7 +143,10 @@ restrictions and required reviewers separately.
 The workflow has three entrypoints:
 
 - `push` to `dev` when package version metadata, changelogs, or the publish
-  workflow changes: validation only; it can never reach npm publication.
+  workflow changes runs validation only. The runner applies pending changesets
+  with `npm run version:packages` in its disposable checkout before building.
+  This checks the proposed versions even before the version PR merges. The
+  runner discards the edits. Tag and manual runs use committed versions.
 - `release.published` requires a root `release-packages.json` committed before tagging.
   For example, for tag `v2.0.1` use
   `{"tag":"v2.0.1","packages":["database@1.3.5","crud-gen@1.5.1"]}`.

@@ -74,6 +74,10 @@ jobs:
       - name: Install dependencies
         run: npm ci --prefer-offline --no-audit
 
+      - name: Preview pending versions in the validation checkout
+        if: github.event_name == 'push'
+        run: npm run version:packages
+
       - name: Run framework checks
         run: npm run ci:checks
 
