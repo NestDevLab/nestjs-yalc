@@ -1,9 +1,11 @@
-## SQL transactions and migrations
+# @nestjs-yalc/sql
 
 The `@nestjs-yalc/sql` entry contains a driver-independent transaction
 helper and migration runner. The `@nestjs-yalc/sql/pg` entry adapts a
 caller-owned `pg` 8 pool. Install `pg` when using that driver. Neither entry
-loads TypeORM or Nest. The existing root still requires TypeORM.
+loads TypeORM or Nest. The supported optional peer range is `pg ^8`. Install `@nestjs-yalc/sql`
+alone for the neutral contract or alongside `pg@^8` for PostgreSQL.
+The separate database package retains its TypeORM root.
 
 ```ts
 import { Pool } from 'pg';
@@ -39,8 +41,12 @@ Invalid isolation or unsupported timeout settings fail before checkout.
 Attempts include the first try. Setup can retry on an allowed class. Once
 work starts, only `after-confirmed-abort` permits replay after successful
 rollback. Opt in only for replay-safe work without external side effects.
-A failed COMMIT, failed rollback or in-flight deadline yields `unknown`
-and destroys the session. Reconcile before trying again. A successful COMMIT
+Never issue implicit-commit DDL inside `withTransaction` on a dialect without
+transactional DDL. Keep transaction control with the helper. A deadline or
+connection loss before sending COMMIT is a confirmed abort. A ROLLBACK command
+tag answering COMMIT also confirms abort. Lost confirmation after sending
+COMMIT yields `unknown` and destroys the session. No attempt replays after
+sending COMMIT. Reconcile before trying again. A successful COMMIT
 is final even if restoring session settings fails. SQL storage errors keep
 driver diagnostics in the internal cause.
 
@@ -73,12 +79,30 @@ lock. PostgreSQL derives a signed 64-bit key from the first eight SHA-256
 bytes of the JSON namespace and key pair. Use `advisoryXactLock(client, ns,
 key)` inside a transaction for application protocols.
 
+Waiters poll `pg_try_advisory_lock` with jitter between completed queries.
+The target's `deadlineMs` budgets lock acquisition including elapsed checkout
+time (default 30 seconds). Configure driver checkout and statement limits too.
+Independent runner IDs share the schema and table lock. A dialect must throw
+if it cannot acquire the lock, including a zero return from MySQL GET_LOCK.
+
+Inject a synchronous `observer` with an `observe(event)` method on the target
+or transaction options. The neutral `SqlObserver` contract in
+`@nestjs-yalc/interfaces/sql-observer` reports lock wait and acquisition,
+step start, dirty state, failure, application and the transaction outcome.
+Observer failures cannot change the result. A future Nest adapter can
+translate these events through YalcEventService.
+
 The runner rejects unknown steps and checksum drift before applying work.
 By default it commits a running, dirty marker first. Transactional DDL and
 the applied marker commit together when supported. Set `transactional: false`
 for operations such as `CREATE INDEX CONCURRENTLY`. A crash between the
 marker and completion leaves the step dirty, even if the DDL took effect.
-A crash before the marker leaves it pending. Completed steps stay applied.
+A crash before the marker leaves it pending. The state table records whether
+the original attempt used atomic DDL. Only an atomic attempt on a transactional
+dialect is automatically recoverable without an explicit idempotence flag.
+A successful atomic attempt would have committed the applied marker with
+the DDL. Preserve increasing step indexes and an applied prefix. A repaired
+failed step may change checksum on its next start. Completed steps stay applied.
 
 On `MigrationDirtyError`, inspect the schema, including any invalid indexes.
 After verifying completion, call `await runner.repair(error.step, 'applied')`.

@@ -1,4 +1,6 @@
 ---
+"@nestjs-yalc/interfaces": minor
+"@nestjs-yalc/auth": patch
 "@nestjs-yalc/sql": minor
 ---
 

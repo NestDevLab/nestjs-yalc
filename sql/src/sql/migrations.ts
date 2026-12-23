@@ -74,10 +74,6 @@ export function migrationRunner(
       'step',
     );
     requireOption(
-      plan.findIndex((other) => same(other, step)) === i,
-      'step.index',
-    );
-    requireOption(
       !plan
         .slice(0, i)
         .some((other) => other.id === step.id && other.index >= step.index),
@@ -87,7 +83,9 @@ export function migrationRunner(
   const location = { ...target };
   const { runnerId, observer, deadlineMs = 30000 } = location;
   requireOption(
-    Number.isSafeInteger(deadlineMs) && deadlineMs > 0,
+    Number.isSafeInteger(deadlineMs) &&
+      deadlineMs > 0 &&
+      deadlineMs <= 2147483647,
     'deadlineMs',
   );
   function event(
@@ -106,7 +104,24 @@ export function migrationRunner(
     ) => Promise<T>,
   ) {
     const deadline = performance.now() + deadlineMs;
-    const client = await pool.connect();
+    const expired = new SqlStorageError('deadline');
+    let timer: ReturnType<typeof setTimeout>;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(expired), deadlineMs);
+    });
+    const checkout = Promise.resolve().then(() => pool.connect());
+    let client;
+    try {
+      client = await Promise.race([checkout, timeout]);
+    } catch (error) {
+      clearTimeout(timer!);
+      if (error === expired)
+        void checkout.then(
+          (late) => late.release(true),
+          () => {},
+        );
+      throw error;
+    }
     let destroy = true;
     const check = async () => {
       if (!(await dialect.holdsSessionLock(client, key)))
@@ -114,7 +129,12 @@ export function migrationRunner(
     };
     try {
       emit(observer, { kind: 'lock_wait', runnerId });
-      await dialect.acquireSessionLock(client, key, deadline);
+      await Promise.race([
+        dialect.acquireSessionLock(client, key, deadline),
+        timeout,
+      ]);
+      clearTimeout(timer!);
+      if (performance.now() >= deadline) throw expired;
       emit(observer, { kind: 'lock_acquired', runnerId });
       const store = dialect.migrationStore(client, location);
       await store.ensure();
@@ -124,6 +144,7 @@ export function migrationRunner(
       return result;
     } finally {
       // Closing a failed session also rolls back open work and drops its lock.
+      clearTimeout(timer!);
       client.release(destroy);
     }
   }

@@ -1,4 +1,4 @@
-import { expect, test } from '@jest/globals';
+import { expect, test, jest } from '@jest/globals';
 import {
   migrationRunner,
   MigrationDirtyError,
@@ -326,4 +326,158 @@ test('rejects invalid flags and repair commands from untyped callers', async () 
     expect(() => f.runner([{ ...f.step, [flag]: 'false' }])).toThrow();
   }
   await expect(f.runner().repair(id, 'invalid' as 'failed')).rejects.toThrow();
+});
+
+test('order is checked before work and failed checksums may be corrected', async () => {
+  const f = fixture([{ ...done, index: 1 }]);
+  expect(() => f.runner([{ ...f.step, index: 1 }, f.step])).toThrow();
+  await expect(
+    f.runner([f.step, { ...f.step, index: 1 }]).run(),
+  ).rejects.toMatchObject({ code: 'drift' });
+  const g = fixture([dirty]);
+  await g.runner().repair(id, 'failed');
+  expect(await g.runner([{ ...g.step, checksum: 'new' }]).run()).toBe(1);
+  expect(g.rows()[0].checksum).toBe('new');
+});
+test('runner identity never partitions the session lock, or leaks a false applied event', async () => {
+  const f = fixture([{ ...dirty, atomic: true }], '', true);
+  const key = jest.spyOn(f.dialect, 'acquireSessionLock');
+  const events: unknown[] = [];
+  for (const runnerId of ['A', 'B']) {
+    const r = migrationRunner(
+      f.pool,
+      f.dialect,
+      { ...target, runnerId, observer: { observe: (e) => events.push(e) } },
+      [{ id: 'm', steps: [f.step] }],
+      'single-transaction',
+    );
+    expect(await r.run()).toBe(runnerId === 'A' ? 1 : 0);
+  }
+  expect(key.mock.calls.map((args) => args[1])).toEqual([
+    '["app","steps"]',
+    '["app","steps"]',
+  ]);
+  expect(events).toEqual(
+    [
+      'lock_wait',
+      'lock_acquired',
+      'step_dirty',
+      'step_start',
+      'step_applied',
+      'lock_wait',
+      'lock_acquired',
+    ].map((kind, i) => ({
+      kind,
+      runnerId: i < 5 ? 'A' : 'B',
+      ...(kind.startsWith('step') ? id : {}),
+    })),
+  );
+});
+test('lock deadlines and state events bracket their durable transitions', async () => {
+  const f = fixture([], '', true);
+  const events: string[] = [];
+  const opts = {
+    ...target,
+    observer: {
+      observe(e: { kind: string }) {
+        events.push(e.kind);
+        f.log.push(e.kind);
+      },
+    },
+  };
+  const plan = [{ id: 'm', steps: [f.step] }];
+  expect(() =>
+    migrationRunner(f.pool, f.dialect, opts, plan, 'bad' as never),
+  ).toThrow();
+  expect(() =>
+    migrationRunner(f.pool, f.dialect, { ...opts, deadlineMs: 0 }, plan),
+  ).toThrow();
+  const acquire = jest.spyOn(f.dialect, 'acquireSessionLock');
+  const start = performance.now();
+  const begin = jest.spyOn(f.dialect, 'begin');
+  await migrationRunner(f.pool, f.dialect, opts, plan).run();
+  expect(acquire.mock.calls[0][2]).toBeGreaterThanOrEqual(start + 30000);
+  expect(begin.mock.calls[0][1].readOnly).toBe(false);
+  expect(f.log.slice(0, 3)).toEqual([
+    'lock_wait',
+    'SELECT GET_LOCK(?, 5)',
+    'lock_acquired',
+  ]);
+  expect(events).toEqual([
+    'lock_wait',
+    'lock_acquired',
+    'step_start',
+    'step_applied',
+  ]);
+  const g = fixture([], 'DDL');
+  await expect(
+    migrationRunner(
+      g.pool,
+      g.dialect,
+      opts,
+      plan.map((m) => ({ ...m, steps: [g.step] })),
+    ).run(),
+  ).rejects.toThrow();
+  expect(events.at(-1)).toBe('step_failed');
+  for (const state of ['applied', 'failed'] as const) {
+    const h = fixture([dirty]);
+    await migrationRunner(
+      h.pool,
+      h.dialect,
+      { ...target, observer: { observe: (e) => h.log.push(e.kind) } },
+      plan,
+    ).repair(id, state);
+    expect(h.log.slice(-6, -2)).toEqual([
+      'SELECT IS_USED_LOCK(?) = CONNECTION_ID()',
+      'before finish',
+      'finished',
+      'step_' + state,
+    ]);
+  }
+});
+test('the lock budget covers checkout, unresolved acquisition and late success', async () => {
+  jest.useFakeTimers();
+  try {
+    for (const phase of ['checkout', 'offline', 'acquire', 'late', 'error']) {
+      const f = fixture();
+      const { pool, dialect, step } = f;
+      const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
+      const delayed = {
+        async connect() {
+          if (phase === 'error') throw Error('offline');
+          if (phase === 'checkout' || phase === 'offline') await wait();
+          if (phase === 'offline') throw Error('late disconnect');
+          return pool.connect();
+        },
+      };
+      const acquire = jest
+        .spyOn(dialect, 'acquireSessionLock')
+        .mockImplementation(async () => {
+          if (phase === 'late') jest.advanceTimersByTime(20);
+          else await wait();
+        });
+      const result = migrationRunner(
+        delayed,
+        dialect,
+        { ...target, deadlineMs: 20 },
+        [{ id: 'm', steps: [step] }],
+      )
+        .run()
+        .then(
+          () => null,
+          (e) => e.code ?? e.message,
+        );
+      await jest.advanceTimersByTimeAsync(21);
+      expect(await result).toBe(phase === 'error' ? 'offline' : 'deadline');
+      await jest.advanceTimersByTimeAsync(20);
+      expect(f.log).toEqual(
+        ['error', 'offline'].includes(phase) ? [] : ['destroy'],
+      );
+      expect(acquire.mock.calls.length).toBe(
+        ['late', 'acquire'].includes(phase) ? 1 : 0,
+      );
+    }
+  } finally {
+    jest.useRealTimers();
+  }
 });

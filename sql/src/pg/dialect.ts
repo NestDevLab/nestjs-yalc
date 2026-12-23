@@ -129,7 +129,11 @@ export const postgresDialect: SqlDialect = {
         'SELECT pg_try_advisory_lock($1::bigint) AS acquired',
         [value],
       );
-      if (rows[0].acquired === true) return;
+      if (rows[0].acquired === true) {
+        if (performance.now() < deadline) return;
+        await postgresDialect.releaseSessionLock(client, key);
+        throw new SqlStorageError('deadline');
+      }
       const wait = Math.min(
         deadline - performance.now(),
         delay * (0.5 + Math.random() / 2),

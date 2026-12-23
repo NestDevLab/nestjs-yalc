@@ -1,3 +1,4 @@
+import { registerDialectCases } from './sql-dialect-conformance.mjs';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, fork } from 'node:child_process';
@@ -59,6 +60,88 @@ if (process.argv[2] === 'crash-worker') {
     }),
   ]).run();
 } else {
+  registerDialectCases(test, () => ({
+    pool: postgresPool(first),
+    dialect: pg,
+    key: 'conformance',
+    target: target('state_test'),
+  }));
+  test('actual session lock loss fences the next step', async () => {
+    let called = false;
+    const steps = [
+      step(async (client) => {
+        await client.query('SELECT pg_advisory_unlock_all()');
+      }),
+      {
+        ...step(async () => {
+          called = true;
+        }),
+        index: 1,
+      },
+    ];
+    await assert.rejects(run(first, 'loss_history', steps).run(), {
+      code: 'lock-lost',
+    });
+    assert.equal(called, false);
+  });
+  for (const timeout of [0, 500]) {
+    test(
+      'two runner IDs share a CIC lock with statement_timeout ' + timeout,
+      async () => {
+        const table = 'rows_' + timeout,
+          history = 'cic_' + timeout;
+        await first.query(
+          'CREATE TABLE ' +
+            table +
+            ' AS SELECT i FROM generate_series(1,200000) AS i',
+        );
+        const waiter = new Pool({
+          ...config,
+          options: '-c statement_timeout=' + timeout,
+        });
+        const entered = Promise.withResolvers();
+        let applications = 0;
+        const plan = [
+          {
+            id: 'migration',
+            steps: [
+              step(async (c) => {
+                applications++;
+                entered.resolve();
+                // Keep the lock beyond the waiter's statement timeout before the index scan.
+                await sleep(650);
+                await c.query('CREATE INDEX CONCURRENTLY ON ' + table + '(i)');
+              }, false),
+            ],
+          },
+        ];
+        const runner = (pool, runnerId) =>
+          migrationRunner(
+            postgresPool(pool),
+            pg,
+            { ...target(history), runnerId, deadlineMs: 10000 },
+            plan,
+          ).run();
+        try {
+          const a = runner(first, 'one');
+          await Promise.race([a, entered.promise]);
+          await sleep(100);
+          assert.deepEqual(
+            await Promise.all([a, runner(waiter, 'two')]),
+            [1, 0],
+          );
+          assert.equal(applications, 1);
+          assert.equal(
+            (await second.query('SELECT runner_id FROM ' + history)).rows[0]
+              .runner_id,
+            'one',
+          );
+        } finally {
+          await waiter.end();
+        }
+      },
+    );
+  }
   let container, first, second, config;
   before(async () => {
     container = docker(

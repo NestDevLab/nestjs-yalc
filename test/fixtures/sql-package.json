@@ -1,0 +1,8 @@
+{
+ "dependencies":["@nestjs-yalc/interfaces","tslib"],
+ "optionalPeer":{"pg":"^8"},
+ "exports":[".","./pg"],
+ "runtime":["MigrationDirtyError","SqlStorageError","migrationRunner","withTransaction"],
+ "pg":["advisoryXactLock","postgresDialect","postgresPool"],
+ "declarations":["Isolation","Migration","MigrationDirtyError","MigrationRow","MigrationStore","MigrationTarget","SessionLockDialect","SqlClient","SqlConnection","SqlDialect","SqlFailure","SqlPool","SqlStorageError","Step","StepId","StoreDialect","Timeouts","TransactionDialect","TransactionOptions","TransactionOutcome","migrationRunner","withTransaction"]
+}

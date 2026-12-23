@@ -37,6 +37,7 @@ function fixture(fail = '') {
   const client: SqlConnection = {
     async query(text) {
       queries.push(text);
+      if (queries.length > 30) throw Error('unbounded queries');
       if (text === fail) throw conflict;
       return {
         rowCount: 1,
@@ -206,6 +207,7 @@ test.each([true, false])(
     });
     await jest.advanceTimersByTimeAsync(200);
     expect(f.release).toHaveBeenCalledTimes(success ? 1 : 0);
+    if (success) expect(f.release).toHaveBeenCalledWith(true);
   },
 );
 test('deadline invalidates in-flight work and prevents a late commit', async () => {
@@ -247,7 +249,9 @@ test('PostgreSQL checkout tracks loss between statements and detaches listeners'
         code: 'connection',
       });
     }
+    expect(client.isLost!()).toBe(!!loss);
     client.release(false);
+    expect(client.isLost!()).toBe(true);
     expect(f.release).toHaveBeenLastCalledWith(!!loss);
     expect(raw.listenerCount('error')).toBe(0);
     expect(raw.listenerCount('end')).toBe(0);
@@ -336,4 +340,239 @@ test('caller mutation cannot widen replay policy or change validated timeouts', 
   expect(f.queries.at(-1)).toBe(
     'SET LOCAL idle_in_transaction_session_timeout = 1',
   );
+});
+
+test('loss before COMMIT never sends COMMIT, observers cannot change the outcome', async () => {
+  const f = fixture();
+  f.client.isLost = () => true;
+  const events: unknown[] = [];
+  const result = await withTransaction(
+    f.pool,
+    pg,
+    {
+      ...replay,
+      observer: {
+        observe(event) {
+          events.push(event);
+          throw Error('offline');
+        },
+      },
+    },
+    ok,
+  );
+  expect(result.status).toBe('confirmed_abort');
+  expect(events).toEqual([
+    { kind: 'transaction_outcome', status: 'confirmed_abort' },
+  ]);
+  expect(f.queries).not.toContain('COMMIT');
+  expect(f.release).toHaveBeenCalledWith(true);
+});
+test('lock polling times out and never leaves a blocking statement', async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  let polls = 0;
+  const query = jest.spyOn(f.client, 'query').mockImplementation(async () => {
+    if (++polls > 20) throw Error('unbounded polling');
+    return { rows: [{ acquired: false }], rowCount: 1 };
+  });
+  const result = pg
+    .acquireSessionLock(f.client, 'key', performance.now() + 20)
+    .then(
+      () => null,
+      (e) => e.code,
+    );
+  await jest.advanceTimersByTimeAsync(25);
+  expect(await result).toBe('deadline');
+  expect(query.mock.calls.length).toBeGreaterThan(1);
+  expect(
+    query.mock.calls.every(([q]) => q.includes('pg_try_advisory_lock')),
+  ).toBe(true);
+});
+test('undefined timeout is absent, configuration errors identify the option', async () => {
+  const f = fixture();
+  await pg.applyTimeouts(f.client, { statementMs: undefined });
+  expect(f.queries).toEqual([]);
+  await expect(
+    withTransaction(
+      f.pool,
+      pg,
+      { ...options, timeouts: { statementMs: -1 } },
+      ok,
+    ),
+  ).rejects.toMatchObject({ data: { option: 'statementMs' } });
+});
+test('state guard, owner PID and replacement checksum are part of the SQL', async () => {
+  const f = fixture();
+  const store = pg.migrationStore(f.client, {
+    schema: 'public',
+    table: 'history',
+    runnerId: 'A',
+  });
+  await store.start({ id: 'm', index: 0, checksum: 'new', atomic: true });
+  await store.finish({ id: 'm', index: 0 }, 'failed');
+  const query = jest
+    .spyOn(f.client, 'query')
+    .mockImplementation(async (sql) => {
+      f.queries.push(sql);
+      return { rows: [{ held: false }], rowCount: 1 };
+    });
+  expect(await pg.holdsSessionLock(f.client, 'k')).toBe(false);
+  expect(query).toHaveBeenCalled();
+  expect(f.queries[0]).toContain(
+    "DO UPDATE SET state='running',checksum=$3,atomic=$5",
+  );
+  expect(f.queries[1]).toContain("AND (state='running' OR dirty)");
+  expect(f.queries[2]).toContain('pid = pg_backend_pid()');
+});
+test('unexpected transaction control tags never count as success', async () => {
+  const f = fixture();
+  f.client.query = async () => ({ rows: [], rowCount: 0, command: 'OTHER' });
+  expect((await withTransaction(f.pool, pg, options, ok)).status).toBe(
+    'unknown',
+  );
+});
+test('dialect capabilities and defaults are enforced even when called directly', async () => {
+  const f = fixture();
+  expect([
+    pg.transactionalDdl,
+    pg.sessionLocks,
+    pg.transactionScopedLocks,
+  ]).toEqual([true, true, true]);
+  await expect(
+    pg.begin(f.client, { isolation: 'read uncommitted', readOnly: false }),
+  ).rejects.toMatchObject({ data: { option: 'isolation' } });
+  await expect(
+    withTransaction(
+      f.pool,
+      pg,
+      { ...options, retry: { ...options.retry, replay: 'bad' as never } },
+      ok,
+    ),
+  ).rejects.toThrow();
+  await withTransaction(f.pool, pg, options, ok);
+  expect(f.queries[0]).toContain('READ WRITE');
+  const g = fixture();
+  g.pool.connect.mockRejectedValueOnce(conflict);
+  await expect(
+    withTransaction(
+      g.pool,
+      pg,
+      { ...options, retry: { ...options.retry, backoff: () => -1 } },
+      ok,
+    ),
+  ).rejects.toMatchObject({ data: { option: 'retry.backoff' } });
+});
+test('checkout, work and each scoped query recheck elapsed time', async () => {
+  jest.useFakeTimers();
+  const f = fixture(),
+    g = fixture();
+  const work = jest.fn(ok);
+  await withTransaction(
+    f.pool,
+    {
+      ...pg,
+      async applyTimeouts() {
+        jest.setSystemTime(0);
+        jest.advanceTimersByTime(5001);
+      },
+    },
+    options,
+    work,
+  );
+  expect(work).not.toHaveBeenCalled();
+  await withTransaction(g.pool, pg, options, async (c) => {
+    jest.advanceTimersByTime(5001);
+    await c.query('too late');
+  });
+  expect(g.queries).not.toContain('too late');
+});
+test('backoff consumes elapsed budget before a second checkout', async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  f.pool.connect.mockRejectedValueOnce(conflict);
+  const result = withTransaction(
+    f.pool,
+    pg,
+    { ...options, retry: { ...options.retry, backoff: () => 20 } },
+    ok,
+  );
+  await jest.advanceTimersByTimeAsync(19);
+  expect(f.pool.connect).toHaveBeenCalledTimes(1);
+  await jest.advanceTimersByTimeAsync(1);
+  expect((await result).status).toBe('committed');
+});
+test('jitter uses the upper half of the backoff interval', async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  const rand = jest.spyOn(Math, 'random').mockReturnValue(0.9);
+  try {
+    const query = jest
+      .spyOn(f.client, 'query')
+      .mockResolvedValueOnce({ rows: [{ acquired: false }], rowCount: 1 });
+    const lock = pg
+      .acquireSessionLock(f.client, 'key', performance.now() + 20)
+      .then(
+        () => true,
+        () => false,
+      );
+    await jest.advanceTimersByTimeAsync(2);
+    expect(query).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(25);
+    expect(await lock).toBe(true);
+  } finally {
+    rand.mockRestore();
+  }
+});
+test('late lock is released, final wait is capped at the remaining budget', async () => {
+  jest.useFakeTimers();
+  try {
+    jest.advanceTimersByTime(100);
+    const f = fixture();
+    const query = jest
+      .spyOn(f.client, 'query')
+      .mockImplementationOnce(async () => {
+        jest.advanceTimersByTime(3);
+        return { rows: [{ acquired: true }], rowCount: 1 };
+      });
+    await expect(
+      pg.acquireSessionLock(f.client, 'key', performance.now() + 2),
+    ).rejects.toMatchObject({ code: 'deadline' });
+    expect(f.queries[0]).toContain('pg_advisory_unlock');
+    query.mockResolvedValueOnce({ rows: [{ acquired: false }], rowCount: 1 });
+    let state = 'pending';
+    const lock = pg
+      .acquireSessionLock(f.client, 'key', performance.now() + 1)
+      .then(
+        () => {
+          state = 'acquired';
+        },
+        (e) => {
+          state = e.code;
+        },
+      );
+    await jest.advanceTimersByTimeAsync(1);
+    expect(state).toBe('deadline');
+    await lock;
+  } finally {
+    jest.useRealTimers();
+  }
+});
+test('a late wakeup cannot start another checkout', async () => {
+  jest.useFakeTimers();
+  try {
+    const f = fixture();
+    f.pool.connect.mockRejectedValueOnce(conflict);
+    const result = withTransaction(
+      f.pool,
+      pg,
+      { ...replay, retry: { ...replay.retry, backoff: () => 100 } },
+      ok,
+    );
+    await jest.advanceTimersByTimeAsync(1);
+    jest.advanceTimersByTime(5000);
+    expect((await result).status).toBe('confirmed_abort');
+    expect(f.pool.connect).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+  }
 });
