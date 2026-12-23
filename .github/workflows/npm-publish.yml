@@ -20,6 +20,11 @@ on:
         required: true
         type: boolean
         default: false
+      only:
+        description: "Comma-separated package names (required for manual publication)"
+        required: false
+        type: string
+        default: ''
       skip-existing:
         description: "Skip package versions that already exist on npm"
         required: true
@@ -73,7 +78,19 @@ jobs:
         run: npm run pack:dry-run
 
       - name: Validate npm publish metadata
-        run: npm run publish:dry-run
+        env:
+          ONLY: ${{ inputs.only }}
+          MANUAL_PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+          SKIP_EXISTING: ${{ github.event_name != 'workflow_dispatch' || inputs['skip-existing'] }}
+        run: |
+          args=(--dry-run)
+          if [[ -n "$ONLY" || "$MANUAL_PUBLISH" == "true" ]]; then
+            args+=(--only "$ONLY")
+          fi
+          if [[ "$SKIP_EXISTING" == "true" ]]; then
+            args+=(--skip-existing)
+          fi
+          node ./scripts/publish-public-packages.mjs "${args[@]}"
 
       - name: Run tarball consumer smoke test
         run: npm run smoke:public:tarball
@@ -123,9 +140,13 @@ jobs:
 
       - name: Publish packages
         env:
+          ONLY: ${{ inputs.only }}
           SKIP_EXISTING: ${{ github.event_name == 'release' || inputs['skip-existing'] }}
         run: |
           args=(--provenance)
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            args+=(--only "$ONLY")
+          fi
           if [[ "$SKIP_EXISTING" == "true" ]]; then
             args+=(--skip-existing)
           fi

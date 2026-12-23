@@ -55,7 +55,7 @@ Validate every generated package with `npm pack --dry-run`:
 npm run pack:dry-run
 ```
 
-Run an npm publish dry-run for every generated package:
+Preview which generated packages would be published:
 
 ```bash
 npm run publish:dry-run
@@ -64,6 +64,21 @@ npm run publish:dry-run
 The dry-run uses `--skip-existing`, matching the publish workflow retry
 behavior. If the current version is already published, the command skips that
 package instead of failing on npm's immutable-version guard.
+
+For a selective run, give the complete list of short or scoped package names.
+The script validates every name and preserves dependency order. It never adds
+dependencies or dependents. Include any required new versions explicitly.
+Empty, duplicate or unknown entries stop the run before publishing.
+
+```bash
+npm run publish:dry-run -- --only database,crud-gen
+```
+
+The preview uses `npm pack --dry-run --json --ignore-scripts` to print each
+selected name, version and file count. It never invokes the publish command.
+For an approved publication, pass the same list and skip policy to
+`npm run publish:public:ci -- --only database,crud-gen` in the trusted workflow.
+Omitting `--only` on the CLI retains the full distribution as the target.
 
 Run the public-package smoke test against local tarballs:
 
@@ -118,8 +133,10 @@ The workflow has three entrypoints:
 - `push` to `dev` when package version metadata, changelogs, or the publish
   workflow changes: validation only; it can never reach npm publication.
 - `release.published`: validates, publishes, and runs the registry smoke test.
-- `workflow_dispatch`: validates by default. Set `publish = true` to publish
-  manually.
+- `workflow_dispatch` validates by default. Set `only` to preview a selection.
+  Manual publication requires both `publish = true` and a nonempty `only` list.
+  Both jobs pass that list to the same script. A published GitHub Release
+  still selects the full distribution, so use manual dispatch for patches.
 
 The publication job uses `--skip-existing` for release runs and manual runs by
 default. This makes the job safe to retry after npm propagation delays or a
