@@ -231,6 +231,7 @@ describe('YalcEventService', () => {
         (methodName) =>
           methodName.startsWith('error') &&
           methodName !== 'errorAsync' &&
+          methodName !== 'errorFromDomain' && // requires a domain error and a status map
           methodName !== 'errorForward' && // error forward is tested separately
           methodName !== 'errorForwardResult' &&
           methodName !== 'errorForwardFromFn' &&

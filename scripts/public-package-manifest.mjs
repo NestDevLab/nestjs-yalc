@@ -263,8 +263,12 @@ const resolveFile = (candidate) => {
   return candidates.find((filePath) => fs.existsSync(filePath));
 };
 
-export const getRuntimeDependencyClosure = (entryPackageName) => {
-  const packageEntries = getDistPackageDirs().map((pkgDir) => ({
+export const getRuntimeDependencyClosure = (
+  entryPackageName,
+  subpath = '',
+  dirs = getDistPackageDirs(),
+) => {
+  const packageEntries = dirs.map((pkgDir) => ({
     pkgDir,
     pkg: readJson(path.join(pkgDir, 'package.json')),
   }));
@@ -277,7 +281,7 @@ export const getRuntimeDependencyClosure = (entryPackageName) => {
     throw new Error(`Dist package not found: ${entryPackageName}`);
   }
 
-  const entryTarget = resolvePackageExport(entry, '');
+  const entryTarget = resolvePackageExport(entry, subpath);
   const entryFile = entryTarget
     ? resolveFile(path.resolve(entry.pkgDir, entryTarget))
     : undefined;
@@ -287,6 +291,8 @@ export const getRuntimeDependencyClosure = (entryPackageName) => {
 
   const queue = [{ entry, filePath: entryFile }];
   const visitedFiles = new Set();
+  const imports = new Set();
+  const undeclared = new Set();
   const packageNames = new Set();
   const errors = new Set();
   const builtins = new Set([
@@ -323,12 +329,13 @@ export const getRuntimeDependencyClosure = (entryPackageName) => {
       if (builtins.has(specifier)) continue;
 
       const dependencyName = getPackageDependencyName(specifier);
+      imports.add(dependencyName);
       const isSelfImport = dependencyName === current.entry.pkg.name;
       const isDeclared = dependencyBlocks.some(
         (block) => current.entry.pkg[block]?.[dependencyName],
       );
       if (!isSelfImport && !isDeclared) {
-        errors.add(
+        undeclared.add(
           `${current.entry.pkg.name} imports undeclared runtime dependency ${dependencyName} from ${path.relative(
             current.entry.pkgDir,
             current.filePath,
@@ -353,9 +360,11 @@ export const getRuntimeDependencyClosure = (entryPackageName) => {
   }
 
   return {
-    errors: Array.from(errors).sort(),
+    errors: [...errors, ...undeclared].sort(),
+    unresolved: [...errors],
     packageNames: Array.from(packageNames).sort(),
     visitedFiles: Array.from(visitedFiles).sort(),
+    imports: [...imports].sort(),
   };
 };
 

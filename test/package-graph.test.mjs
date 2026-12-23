@@ -1,3 +1,4 @@
+import { checkEntries, checkBudget } from '../scripts/package-imports.mjs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -385,4 +386,66 @@ test('follows sibling deep stars through built exports and preserves third-party
     "export * from './missing.js';",
   );
   assert.throws(() => snapshotExports(dirs), /Unresolved star export/);
+});
+
+test('built roots and core subpaths reject even indirect optional peers', (t) => {
+  const root = fixture(t, {
+    'a/package.json': {
+      name: a,
+      exports: {
+        '.': { import: './index.js' },
+        './core': './core.js',
+        './*': './*.js',
+      },
+      peerDependencies: { driver: '*', required: '*' },
+      peerDependenciesMeta: {
+        driver: { optional: true },
+        required: { optional: false },
+      },
+    },
+    'b/package.json': { name: b, exports: { '.': './index.js' } },
+    'types/package.json': { name: 'types', exports: { '.': './index.d.ts' } },
+    'a/index.js': "export * from './core.js';",
+    'a/core.js': "export * from '@nestjs-yalc/b';",
+    'a/adapter.js': "import 'driver';",
+    'b/index.js': "import 'required';",
+  });
+  const dirs = ['a', 'b', 'types'].map((name) => path.join(root, name));
+  assert.deepEqual(
+    checkEntries(dirs).map((entry) => entry.name),
+    [a, a + '/core', b],
+  );
+  fs.writeFileSync(
+    path.join(root, 'b/index.js'),
+    "async function connect() { await import('driver/adapter'); }",
+  );
+  assert.throws(() => checkEntries(dirs), /a reaches optional peer driver/);
+  fs.writeFileSync(path.join(root, 'a/index.js'), '');
+  assert.throws(() => checkEntries(dirs), /core reaches optional peer driver/);
+  fs.writeFileSync(path.join(root, 'a/core.js'), "import './missing.js';");
+  assert.throws(() => checkEntries(dirs), /missing runtime file/);
+});
+
+test('the errors ceiling and forbidden modules are hard limits', () => {
+  checkBudget(Array.from({ length: 1600 }, (_, i) => `/src/${i}.js`));
+  assert.throws(() => checkBudget(Array(1601)), /limit 1600/);
+  for (const pkg of [
+    'graphql',
+    'typeorm',
+    '@nestjs/swagger',
+    '@nestjs/graphql',
+  ]) {
+    assert.throws(
+      () => checkBudget([`/node_modules/${pkg}/index.js`]),
+      /Forbidden/,
+    );
+  }
+  checkBudget([
+    '/crud-gen/dist/src/missing-arguments.error.js',
+    '/crud-gen/src/strings.enum.js',
+  ]);
+  assert.throws(
+    () => checkBudget(['C:\\crud-gen\\dist\\src\\index.js']),
+    /Unexpected CrudGen/,
+  );
 });

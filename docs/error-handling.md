@@ -194,3 +194,40 @@ aliases, and rejects with a listener failure if any awaited listener fails.
 Explicit `event.await: false` opts out; object aliases select their own `await`.
 `*FromFn` methods wait for their callback, not for error event listeners.
 See [Event helper return values](./event-manager-event.md#return-values).
+
+## Mapping a domain error
+
+Keep the code-to-status map in the Nest adapter. A core can raise a
+`YalcDomainError` without importing HTTP, the logger or the event service.
+
+```ts
+import { YalcDomainError } from '@nestjs-yalc/errors/domain';
+import { toHttpError, type DomainErrorMapping } from '@nestjs-yalc/errors';
+import type { YalcEventService } from '@nestjs-yalc/event-manager';
+
+type Code = 'MISSING' | 'BUSY';
+const statuses = { MISSING: 404, BUSY: 429 } satisfies DomainErrorMapping<Code>;
+
+function asHttp(error: YalcDomainError<Code>) {
+  return toHttpError(error, statuses);
+}
+
+function report(error: YalcDomainError<Code>, events: YalcEventService): never {
+  throw events.errorFromDomain(error, statuses);
+}
+```
+
+Choose one path per failure. Both return the matching HTTP error subclass
+and use only `safeMessage` for the client message. The normal response
+also includes the HTTP status and description. Keep diagnostics in `data`
+and `cause`. They can reach internal logs and event subscribers, so keep
+secrets out of them. Unsupported statuses fall back to `InternalServerError`.
+
+`toHttpError` constructs the exception with the normal default error event.
+The service uses the domain code as the event name and calls `errorHttp`
+once with its injected logger and emitter. It returns the exception for
+the controller to throw.
+
+The Errors package owns the default sink, the result types and the log
+level helpers. EventManager registers its current emitter on load, including
+later emitter replacements. Existing EventManager imports still work.

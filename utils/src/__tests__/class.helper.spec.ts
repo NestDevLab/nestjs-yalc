@@ -1,6 +1,5 @@
 import { isClass, isES6Class } from '../class.helper.js';
 import { describe, expect, it } from '@jest/globals';
-import { DefaultError } from '@nestjs-yalc/errors/default.error.js';
 
 describe('Test Class Helpers', () => {
   it('should test a class correctly', () => {
@@ -23,10 +22,10 @@ describe('Test Class Helpers', () => {
   });
 
   it('should test a class against a name', () => {
-    const defaultError = DefaultError;
+    class ExampleError extends Error {}
     expect(isClass(class Test {}, 'Test')).toBeTruthy();
     expect(isClass(class Test {}, 'Test2')).toBeFalsy();
     expect(isES6Class(class Test {}, 'Test2')).toBeFalsy();
-    expect(isClass(defaultError, DefaultError.name)).toBeTruthy();
+    expect(isClass(ExampleError, ExampleError.name)).toBeTruthy();
   });
 });

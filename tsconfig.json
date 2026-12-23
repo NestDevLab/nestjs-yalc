@@ -83,6 +83,7 @@
         "./errors/src/index.ts"
       ],
       "@nestjs-yalc/errors/*": [
+        "./errors/src/*.ts",
         "./errors/src/*"
       ],
       "@nestjs-yalc/event-manager": [

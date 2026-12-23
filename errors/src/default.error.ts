@@ -1,5 +1,5 @@
-import { getLogLevelByStatus } from '@nestjs-yalc/event-manager/event.helper.js';
-import { getYalcGlobalEventEmitter } from '@nestjs-yalc/event-manager/global-emitter.js';
+import { getLogLevelByStatus } from './log-level.js';
+import { getErrorSink } from './error-sink.js';
 import type { ImprovedLoggerService } from '@nestjs-yalc/logger/logger-abstract.service.js';
 import { AppLoggerFactory } from '@nestjs-yalc/logger/logger.factory.js';
 import { maskDataInObject } from '@nestjs-yalc/logger/logger.helper.js';
@@ -309,7 +309,7 @@ export const DefaultErrorMixin = <
 
       const eventEmitter =
         options.eventEmitter === true || options.eventEmitter === undefined
-          ? getYalcGlobalEventEmitter()
+          ? getErrorSink()
           : options.eventEmitter;
 
       if (eventEmitter !== false) {

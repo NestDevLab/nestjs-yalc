@@ -1,3 +1,8 @@
+import type { YalcDomainError } from '@nestjs-yalc/errors/domain';
+import {
+  domainHttpOptions,
+  type DomainErrorMapping,
+} from '@nestjs-yalc/errors/domain-http.js';
 import { Injectable, LogLevel } from '@nestjs/common';
 import {
   eventLogAsync,
@@ -244,6 +249,19 @@ export class YalcEventService<
     options?: TEventOptions,
   ): any {
     return eventVerbose(eventName, this.buildOptions(options));
+  }
+
+  public errorFromDomain<C extends string>(
+    error: YalcDomainError<C>,
+    mapping: DomainErrorMapping<C>,
+  ): DefaultError {
+    const mapped = domainHttpOptions(error, mapping);
+    const options: IErrorEventOptions<TFormatter> = mapped;
+    return this.errorHttp(
+      error.code,
+      mapped.errorClass.defaultStatusCode,
+      options as TErrorOptions,
+    );
   }
 
   /**

@@ -84,3 +84,24 @@ fixture has no base ratchet, so review every fixture diff.
 After a clean build, run `npm run update:package-exports` to record additions
 or an explicitly approved breaking change. Review the fixture diff and run
 the checks again. The update command leaves graph exceptions untouched.
+
+## Runtime imports
+
+After building on Node 24, run `npm run check:package-imports`. The check
+walks built imports and re-exports, including literal dynamic imports and
+`require` calls, from every runtime root and the `./core`, `./domain` and
+`./domain-error` entries. Reaching an optional peer of the entry package
+fails the build. Declare optional peers in `peerDependenciesMeta`.
+
+A disposable npm consumer installs the built packages with `--omit=optional`
+and imports each core entry, the Errors, EventManager, Interfaces, Auth
+and Utils roots, and every root declaring optional peers. Each import runs
+in a fresh process that also blocks copies installed for other packages.
+
+Seven fresh processes measure the Errors root. Each run must resolve at most
+1,600 files and load no GraphQL, Nest GraphQL, Nest Swagger or TypeORM modules.
+The only permitted CrudGen files are `missing-arguments.error.js` and
+`strings.enum.js`, to preserve the existing constructor identity until it
+moves to Errors. Remove that allowance with the move. Lower the ceiling as
+imports shrink. The median time and total RSS thresholds of 600 ms and
+125 MB are warnings because they depend on the runner.

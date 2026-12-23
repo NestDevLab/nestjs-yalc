@@ -1,17 +1,19 @@
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import type { EventEmitter2 } from '@nestjs/event-emitter';
+import {
+  createErrorEmitter,
+  defaultErrorEmitter,
+  registerErrorSink,
+} from '@nestjs-yalc/errors/error-sink.js';
 
-let eventEmitter: EventEmitter2;
+export const yalcStaticEventEmitter = defaultErrorEmitter;
+let eventEmitter = yalcStaticEventEmitter;
 
 export const createGlobalEventEmitter = () => {
-  eventEmitter = new EventEmitter2({
-    maxListeners: 1000,
-    wildcard: true,
-  });
-
+  eventEmitter = createErrorEmitter();
   return eventEmitter;
 };
 
-export const yalcStaticEventEmitter = createGlobalEventEmitter();
+registerErrorSink(getYalcGlobalEventEmitter);
 
 export function getYalcGlobalEventEmitter() {
   if (!eventEmitter) eventEmitter = yalcStaticEventEmitter;
