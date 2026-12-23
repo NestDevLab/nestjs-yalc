@@ -38,3 +38,13 @@ test.each([
     expect(JSON.stringify(result.getResponse())).not.toContain('private');
   },
 );
+
+test('formatting stops at the first repeated cause', () => {
+  const cause = new Error('internal');
+  cause.cause = cause;
+  const error = new YalcDomainError('FAILED', 'Unavailable', { cause });
+  const result = toHttpError(error, { FAILED: 500 });
+  expect(result.cause?.parentCause?.message).toBe('internal');
+  expect(result.cause?.parentCause?.parentCause).toBeUndefined();
+  expect(JSON.stringify(result.getResponse())).not.toContain('internal');
+});

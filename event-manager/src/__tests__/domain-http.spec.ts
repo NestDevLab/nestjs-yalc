@@ -70,3 +70,26 @@ test.each([
     sink.off(ON_DEFAULT_ERROR_EVENT, global);
   }
 });
+
+test('domain adapters accept frozen diagnostics and circular references', () => {
+  const logger = createMock<ImprovedLoggerService>();
+  const service = new YalcEventService(logger, new EventEmitter2());
+  const cause = new Error('private');
+  cause.cause = cause;
+  const circular: Record<string, unknown> = {};
+  circular.self = circular;
+  const map = { MISSING: 404 };
+  for (const data of [Object.freeze({ id: 42 }), circular]) {
+    const error = new YalcDomainError('MISSING', 'Unavailable', {
+      data,
+      cause,
+    });
+    const direct = toHttpError(error, map);
+    const reported = service.errorFromDomain(error, map);
+    expect(reported.data).toBe(data);
+    expect(reported.getResponse()).toEqual(direct.getResponse());
+    expect(reported.cause?.parentCause?.message).toBe('private');
+    expect(reported.cause?.parentCause?.parentCause).toBeUndefined();
+  }
+  expect(logger.log).toHaveBeenCalledTimes(2);
+});
