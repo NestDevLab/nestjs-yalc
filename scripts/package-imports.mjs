@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { requiresPackage } from './package-requirement.mjs';
 import {
   getRuntimeDependencyClosure,
   readJson,
@@ -17,13 +18,13 @@ function peerPolicy(packages, packageNames) {
     ),
   ].sort();
 
-  // An optional workspace integration for one member may be a required
-  // dependency of another. Only that importer can load it (e.g. Logger).
+  // Both checks grant access to the declaring importer only, including
+  // when the peer is external to the workspace.
   const requiredBy = Object.fromEntries(
     optional.map((peer) => [
       peer,
       members
-        .filter((pkg) => packages.has(peer) && pkg.dependencies?.[peer])
+        .filter((pkg) => requiresPackage(pkg, peer))
         .map((pkg) => pkg.name),
     ]),
   );

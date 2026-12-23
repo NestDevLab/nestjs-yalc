@@ -556,6 +556,84 @@ test('a dependency cannot load its optional peer through a deep export', (t) => 
   );
 });
 
+for (const [kind, declarations] of Object.entries({
+  'required peer': { peerDependencies: { typeorm: '*' } },
+  'explicitly required peer': {
+    peerDependencies: { typeorm: '*' },
+    peerDependenciesMeta: { typeorm: { optional: false } },
+  },
+  dependency: { dependencies: { typeorm: '*' } },
+})) {
+  test(`an external ${kind} is allowed only for its importer`, (t) => {
+    const root = fixture(t, {
+      ['node_modules/' + a + '/package.json']: {
+        name: a,
+        type: 'module',
+        exports: { '.': './index.js' },
+        ...declarations,
+      },
+      ['node_modules/' + a + '/index.js']:
+        "import '@nestjs-yalc/b'; import 'typeorm/driver';",
+      ['node_modules/' + b + '/package.json']: {
+        name: b,
+        type: 'module',
+        exports: { '.': './index.js' },
+        peerDependencies: { typeorm: '*' },
+        peerDependenciesMeta: { typeorm: { optional: true } },
+      },
+      ['node_modules/' + b + '/index.js']: '',
+      'node_modules/typeorm/package.json': {
+        name: 'typeorm',
+        type: 'module',
+        exports: { './driver': './driver.js' },
+      },
+      'node_modules/typeorm/driver.js': '',
+    });
+    const dirs = [a, b].map((name) => path.join(root, 'node_modules', name));
+    const [entry] = checkEntries(dirs);
+    assert.deepEqual(entry.requiredBy, { typeorm: [a] });
+    smoke(root, entry);
+
+    fs.writeFileSync(
+      path.join(dirs[1], 'index.js'),
+      "import 'typeorm/driver';",
+    );
+    assert.throws(
+      () => checkEntries(dirs),
+      /reaches optional peer typeorm via @nestjs-yalc\/b/,
+    );
+    assert.throws(
+      () => smoke(root, entry),
+      /Optional peer loaded: typeorm\/driver/,
+    );
+  });
+}
+
+test('a nested adapter can load its own required peer but cannot inherit permission', (t) => {
+  const adapter = 'node_modules/' + a + '/node_modules/adapter';
+  const root = fixture(t, {
+    ['node_modules/' + a + '/package.json']: {
+      name: a,
+      type: 'module',
+      exports: { '.': './index.js' },
+      peerDependencies: { typeorm: '*' },
+    },
+    ['node_modules/' + a + '/index.js']: "import 'adapter';",
+    [adapter + '/index.js']: "require('typeorm');",
+    [adapter + '/package.json']: {
+      name: 'adapter',
+      peerDependencies: { typeorm: '*' },
+    },
+    'node_modules/typeorm/index.js': '',
+  });
+  const plan = { name: a, optional: ['typeorm'], requiredBy: { typeorm: [a] } };
+  smoke(root, plan);
+  fs.writeFileSync(path.join(root, adapter, 'package.json'), '{}');
+  assert.throws(() => smoke(root, plan), /Optional peer loaded: typeorm/);
+  fs.unlinkSync(path.join(root, adapter, 'package.json'));
+  assert.throws(() => smoke(root, plan), /Optional peer loaded: typeorm/);
+});
+
 test('only a workspace requiring the integration may load it in the installed consumer', (t) => {
   const c = '@nestjs-yalc/driver';
   const root = fixture(t, {

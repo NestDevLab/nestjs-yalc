@@ -96,9 +96,13 @@ even when the entry uses only a deep file in that workspace.
 
 An optional peer cannot be loaded by that workspace or through another
 undeclared import. A different workspace may explicitly require the same
-built package as a dependency. For example, Logger requires EventManager
+package as a dependency or a non-optional peer. This also applies to external
+packages such as TypeORM. For example, Logger requires EventManager
 even though Errors declares it as an optional integration. Only the requiring
 workspace can make that import. Both checks use the same list and rule.
+For third-party and nested packages outside the workspace graph, the smoke
+test checks the importing package's own installed manifest. A nested package
+does not inherit permission from its parent.
 
 A disposable npm consumer installs the built packages with `--omit=optional`
 and rebuilds the native SQLite driver for Health. It imports Framework and
