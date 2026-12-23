@@ -96,6 +96,7 @@ export async function withTransaction<T>(
         deadline,
       ]);
       check();
+      if (client.isLost?.()) throw new SqlStorageError('connection');
       const connection = client;
       let active = true;
       const scoped: SqlClient = {
@@ -127,7 +128,8 @@ export async function withTransaction<T>(
         rolledBack: cause instanceof CommitRolledBack,
         committing,
         expired: cause === expired,
-        lost,
+        // Setup can reject before the driver emits its disconnect event.
+        lost: lost || (!started && failure === 'connection'),
         started,
         retryable: attempt < attempts && retryable.has(failure),
         replay,

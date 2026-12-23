@@ -134,10 +134,9 @@ export const postgresDialect: SqlDialect = {
         await postgresDialect.releaseSessionLock(client, key);
         throw new SqlStorageError('deadline');
       }
-      const wait = Math.min(
-        deadline - performance.now(),
-        delay * (0.5 + Math.random() / 2),
-      );
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) break;
+      const wait = Math.min(remaining, delay * (0.5 + Math.random() / 2));
       await new Promise((resolve) => setTimeout(resolve, wait));
       delay = Math.min(100, delay * 2);
     }

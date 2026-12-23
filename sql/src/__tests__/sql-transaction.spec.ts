@@ -345,7 +345,8 @@ test('caller mutation cannot widen replay policy or change validated timeouts', 
 
 test('loss before COMMIT never sends COMMIT, observers cannot change the outcome', async () => {
   const f = fixture();
-  f.client.isLost = () => true;
+  let lost = false;
+  f.client.isLost = () => lost;
   const events: unknown[] = [];
   const result = await withTransaction(
     f.pool,
@@ -359,7 +360,9 @@ test('loss before COMMIT never sends COMMIT, observers cannot change the outcome
         },
       },
     },
-    ok,
+    async () => {
+      lost = true;
+    },
   );
   expect(result.status).toBe('confirmed_abort');
   expect(events).toEqual([
@@ -712,3 +715,68 @@ test.each([true, false])(
     expect(result.status).toBe(allowed ? 'committed' : 'confirmed_abort');
   },
 );
+
+test.each(['resolved', 'rejected'])(
+  'a %s BEGIN on a lost session never admits application work',
+  async (timing) => {
+    const f = fixture();
+    const discard = jest.fn();
+    const setup = jest.fn(async () => {
+      if (timing === 'rejected') throw { code: '08006' };
+      return { rows: [], rowCount: 0 };
+    });
+    f.pool.connect.mockResolvedValueOnce({
+      isLost: () => timing === 'resolved',
+      query: setup,
+      release: discard,
+    });
+    const work = jest.fn(ok);
+    const outcome = await withTransaction(
+      f.pool,
+      pg,
+      {
+        ...options,
+        timeouts: {},
+        retry: { ...options.retry, on: ['connection'] },
+      },
+      work,
+    );
+    expect(setup).toHaveBeenCalledTimes(1);
+    expect(discard).toHaveBeenCalledWith(true);
+    expect(f.pool.connect).toHaveBeenCalledTimes(2);
+    expect(work).toHaveBeenCalledTimes(1);
+    expect(outcome).toEqual({ status: 'committed', value: 42 });
+  },
+);
+
+test('a late failed lock poll skips the backoff entirely', async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  f.client.query = async () => {
+    jest.advanceTimersByTime(3);
+    return { rows: [{ acquired: false }], rowCount: 1 };
+  };
+  await expect(
+    pg.acquireSessionLock(f.client, 'key', performance.now() + 2),
+  ).rejects.toMatchObject({ code: 'deadline' });
+  expect(jest.getTimerCount()).toBe(0);
+});
+
+test('connection errors in work require rollback confirmation before replay', async () => {
+  const f = fixture('ROLLBACK');
+  const work = jest.fn(async () => {
+    throw { code: '08006' };
+  });
+  const result = await withTransaction(
+    f.pool,
+    pg,
+    {
+      ...replay,
+      retry: { ...replay.retry, on: ['connection'] },
+    },
+    work,
+  );
+  expect(f.queries.at(-1)).toBe('ROLLBACK');
+  expect(result.status).toBe('unknown');
+  expect(work).toHaveBeenCalledTimes(1);
+});
