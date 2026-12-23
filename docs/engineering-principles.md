@@ -21,9 +21,9 @@ plan it. Do not merge known design debt with a promise to fix it later.
    there. Never build a second version beside it.
 4. **Describe once, derive the rest.** One definition produces the API, validation and storage mapping.
    Use CrudGen for CRUD-shaped resources and lists. Write commands by hand when they carry rules.
-5. **Depend on contracts.** Modules talk through small interfaces and strategies. Keep internals private.
+5. **Depend on contracts, not internals.** Modules talk through small interfaces and strategies.
 6. **Keep the core independent.** Business rules do not import HTTP, a database driver or a queue.
-   Rules live in one place. Adapters only read and write.
+   Rules live in one place; adapters only read and write.
 7. **Pay only for what you import.** Package dependencies have one direction and no cycles. Optional
    capabilities have their own entry point and optional peer dependencies.
 8. **Keep the simple case simple.** A small application must not carry the setup of a large one.
@@ -45,7 +45,7 @@ the package, the next step is to improve that package.
 
 ## Proof
 
-- Test normal use first. One person doing several things at once must not see errors.
+- Test normal use first: one person doing several things at once must not see errors.
 - Run concurrency and load tests with a clock that advances.
 - Test a database adapter on the real database, including a process killed around commit.
 - Check that a contract suite rejects deliberately broken implementations.
@@ -60,7 +60,9 @@ the package, the next step is to improve that package.
 | Example applications | On pull requests, [examples.yml](../.github/workflows/examples.yml) tests Skeleton, OmniKernel and Task end to end, including separate Task jobs for RabbitMQ and observability. |
 | Full framework checks | [npm-publish.yml](../.github/workflows/npm-publish.yml) runs [`npm run ci:checks`](../package.json) on matching pushes to `dev`, published releases and manual runs. It checks lint, package documentation data, the build, local CrudGen consumers, coverage and example applications. |
 | Public package validation | The same publication workflow runs `pack:dry-run`, `publish:dry-run` and [tarball consumer smoke tests](../scripts/smoke-public-packages.mjs). |
-| Merge into `dev` | For non-admins, branch protection requires an up-to-date branch, the three library and five example checks, one independent approval after the latest push and resolved review conversations. Stale approvals are dismissed. |
+| Merge into `dev` | Branch protection requires an up-to-date branch, the three library and five example checks, one independent approval after the latest push and resolved review conversations. Stale approvals are dismissed. GitHub does not enforce these branch rules for administrators. |
 
 The full `npm run ci:checks` suite is required on the reviewed commit before merge.
 The pull request workflows run only part of that suite. Record the full result in the pull request.
+
+A rule that can be checked by a script should move into this table.

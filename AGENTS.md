@@ -1,6 +1,6 @@
-**Read [Engineering principles](docs/engineering-principles.md) before planning any change.**
-
 # NestJS YALC — AI Agent Guide
+
+**Read [Engineering principles](docs/engineering-principles.md) before planning any change.**
 
 - Scope: this file applies when working in `nestjs-yalc`. Run commands from that directory.
 - Use Node 24 to match CI. The repository has no `.nvmrc` or root `engines` field. Use ESM (`type: module`) and strict TypeScript with `moduleResolution: NodeNext`. Install with `npm ci` (workspaces enabled).

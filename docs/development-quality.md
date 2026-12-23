@@ -29,6 +29,6 @@ Approval is invalidated by a later push. The updated head must be reviewed again
 
 ## Enforcement
 
-The repository is Git-tracked and AI-managed through Syncwheel. GitHub branch protection on `dev` requires the repository CI checks, one approving review, approval after the latest push, and resolved conversations. Administrators are subject to the same branch rules.
-
-Repository policy and branch protection are complementary: the automated gates establish the minimum evidence, while the independent reviewer remains responsible for the quality of the technical assessment.
+Use Syncwheel for source changes. See [What is enforced](./engineering-principles.md#what-is-enforced)
+for the automated checks and the administrator exemption from branch protection.
+The review policy above applies to all contributors, including administrators.
