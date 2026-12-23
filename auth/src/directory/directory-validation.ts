@@ -504,6 +504,17 @@ export function config(raw: DirectoryOptions): DirectoryOptions {
     replayWindowMs: 2592000000,
     maxRowsPerNamespace: 1000000,
   };
+  const property = (owner: unknown, key: string) => {
+    try {
+      check(owner !== null && typeof owner === 'object', code);
+      return Object.getOwnPropertyDescriptor(owner, key)?.value;
+    } catch (error) {
+      if (isDirectoryError(error)) throw error;
+      return fail(code);
+    }
+  };
+  const supportsRetention =
+    property(value.directoryStore, 'supportsRetention') === true;
   const limits = record<DirectoryLimits>(
     value.limits,
     Object.fromEntries(
@@ -511,6 +522,7 @@ export function config(raw: DirectoryOptions): DirectoryOptions {
         key,
         (item: unknown) =>
           item === null &&
+          supportsRetention &&
           [
             'maxRowsPerNamespace',
             'maxPendingEvents',
@@ -524,15 +536,6 @@ export function config(raw: DirectoryOptions): DirectoryOptions {
   );
   if (limits.maxRowsPerNamespace !== null)
     integer(limits.maxRowsPerNamespace * limits.maxRecordBytes, code);
-  const property = (owner: unknown, key: string) => {
-    try {
-      check(owner !== null && typeof owner === 'object', code);
-      return Object.getOwnPropertyDescriptor(owner, key)?.value;
-    } catch (error) {
-      if (isDirectoryError(error)) throw error;
-      return fail(code);
-    }
-  };
   const boundWindow = property(value.directoryStore, 'replayWindowMs');
   check(
     boundWindow === undefined || boundWindow === limits.replayWindowMs,

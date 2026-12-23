@@ -121,6 +121,7 @@ export type TransactionOutcome<T> =
   | { status: 'confirmed_abort' }
   | { status: 'unknown' };
 export interface DirectoryStore {
+  readonly supportsRetention?: true;
   readonly uncertaintyScope?: 'account';
   readonly replayWindowMs?: number;
   transaction<T>(

@@ -115,9 +115,23 @@ export function transaction(
   }
   const sessions: SessionTransaction = {
     getToken: (ns, id) => run(() => get('token', id, ns, !authenticating)),
-    getSession: (ns, id) =>
+    getSession: (ns, id, currentTokenHash) =>
       run(async () => {
         requireStorage(ns === namespace);
+        // At READ COMMITTED, a refresh can land between the token and
+        // session reads. Validate their binding in the same statement.
+        if (currentTokenHash !== undefined) {
+          const rows = await select(
+            client,
+            namespace,
+            'session',
+            `session_id=$2 AND EXISTS (SELECT 1 FROM yalc_auth.tokens
+            WHERE namespace=$1 AND session_id=$2 AND token_hash=$3 AND state='current')`,
+            [id, currentTokenHash],
+            false,
+          );
+          return rows[0] ?? null;
+        }
         if (!authenticating) await lock('session', id);
         return get('session', id, ns, !authenticating);
       }),
@@ -139,6 +153,52 @@ export function transaction(
       run(async () => {
         requireStorage(row.namespace === namespace);
         return !settings.sessionEvents || insert('outbox', row);
+      }),
+    touchSession: (record, at, idle) =>
+      run(async () => {
+        requireStorage(record.namespace === namespace);
+        const interval = Math.min(
+          settings.touchIntervalMs,
+          Math.max(1, Math.floor(idle / 10)),
+        );
+        if (at - record.lastSeenAt < interval) return 'current' as const;
+        // Do not wait behind another touch, rotation or revocation. A failed
+        // optional write must not abort the authoritative read transaction.
+        await client.query('SAVEPOINT idle_touch');
+        try {
+          const updated = await client.query(
+            `WITH candidate AS (
+            SELECT session_id FROM yalc_auth.sessions
+            WHERE namespace=$1 AND session_id=$2 AND revision=$3 AND revoked_at IS NULL
+              AND last_seen_at<=$5 AND last_seen_at>$6 AND expires_at>$4
+            FOR UPDATE SKIP LOCKED)
+          UPDATE yalc_auth.sessions s SET last_seen_at=$4
+          FROM candidate WHERE s.namespace=$1 AND s.session_id=candidate.session_id`,
+            [
+              namespace,
+              record.sessionId,
+              record.revision,
+              at,
+              at - interval,
+              at - idle,
+            ],
+          );
+          if (updated.rowCount === 1) return 'current' as const;
+        } catch {
+          await client.query('ROLLBACK TO SAVEPOINT idle_touch');
+        }
+        // A newer idle timestamp is benign. A missing, rotated or revoked
+        // session invalidates this decision. Use a fresh READ COMMITTED view.
+        const current = await get(
+          'session',
+          record.sessionId,
+          namespace,
+          false,
+        );
+        return current?.revokedAt === null &&
+          current.revision === record.revision
+          ? ('current' as const)
+          : ('changed' as const);
       }),
     putToken: (input) =>
       run(async () => {

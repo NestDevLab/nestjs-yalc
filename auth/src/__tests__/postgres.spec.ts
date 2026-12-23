@@ -1,4 +1,9 @@
-import { createIdentityDirectory } from '../index.js';
+import { createAuthCore, createIdentityDirectory } from '../index.js';
+import {
+  harness as sessionHarness,
+  bearer,
+  readBearer,
+} from '../../../test/auth/session-core/fixtures/fixtures.mjs';
 import { refuseAdmission } from '../directory/directory-errors.js';
 import {
   harness,
@@ -121,6 +126,7 @@ function driver(overrides: Partial<typeof limits> = {}) {
     disconnect: () => lost(),
     after: (_sql: string) => {},
     broken: false,
+    touchConflict: false,
   };
   const releases: boolean[] = [];
   const primary: Record<string, string> = {
@@ -142,7 +148,8 @@ function driver(overrides: Partial<typeof limits> = {}) {
     if (sql.startsWith('SELECT version') && state.version)
       rows = [{ version: state.version }];
     if (sql.startsWith('INSERT INTO yalc_auth.version')) state.version = 1;
-    let affected = 1;
+    let affected =
+      controls.touchConflict && sql.startsWith('WITH candidate') ? 0 : 1;
     if (sql.startsWith('SELECT database_id')) rows = [{ ...state }];
     if (sql.startsWith('SELECT ('))
       rows = [
@@ -548,6 +555,7 @@ describe('directory recovery scope', () => {
           directoryStore: {
             ...o.directoryStore,
             uncertaintyScope: 'account',
+            supportsRetention: true,
             transaction: busy
               ? async (_ns, work) => refuseAdmission(work)
               : o.directoryStore.transaction,
@@ -628,6 +636,88 @@ describe('directory recovery scope', () => {
       });
       expect(result).toEqual({ status: 'committed', value: true });
       await s.close();
+    }
+  });
+});
+
+describe('conditional session activity', () => {
+  it('coalesces touches, checks the credential and re-reads on a failed update', async () => {
+    const d = driver();
+    const s = await d.start();
+    await s.sessions.transaction((tx) => tx.insertSession(session));
+    const touch = (at: number) =>
+      s.sessions.transaction(
+        (tx) => tx.touchSession!(session, at, 100),
+        'authenticate',
+      );
+    expect(await touch(11)).toBe('current');
+    expect(await touch(20)).toBe('current');
+    d.controls.touchConflict = true;
+    expect(await touch(21)).toBe('current');
+    d.controls.touchConflict = false;
+    await s.sessions.transaction(async (tx) => {
+      expect(
+        await tx.getSession(namespace, session.sessionId, token.tokenHash),
+      ).toEqual(session);
+      expect(
+        await tx.getSession(namespace, 'absent', token.tokenHash),
+      ).toBeNull();
+    }, 'authenticate');
+    d.controls.after = (sql) => {
+      if (sql.startsWith('WITH candidate')) throw Error('touch failed');
+    };
+    expect(await touch(21)).toBe('current');
+    expect(d.trace).toContain('ROLLBACK TO SAVEPOINT idle_touch');
+    await s.sessions.transaction((tx) =>
+      tx.putSession({ ...session, revokedAt: 22, revision: 2 }),
+    );
+    expect(await touch(23)).toBe('changed');
+    await s.close();
+  });
+  it('denies a changed session and uses the optional touch port for idle activity', async () => {
+    const store = await driver().start();
+    let now = 10000;
+    const h = sessionHarness(createAuthCore, {
+      namespace,
+      sessions: store.sessions,
+      now: () => now,
+      providers: new Map([['external', async () => proofIdentity()]]),
+      resolveIdentity: async () => ({ accountId: 'user' }),
+    });
+    const issued = await h.login(undefined, bearer());
+    const input = { token: issued.token, context: readBearer() };
+    now += 10;
+    await expect(h.core.authenticate(input)).resolves.toMatchObject({
+      accountId: 'user',
+    });
+    const changed = createAuthCore({
+      ...h.options,
+      sessions: {
+        transaction: (work) =>
+          store.sessions.transaction((tx) =>
+            work({ ...tx, touchSession: async () => 'changed' }),
+          ),
+      },
+    });
+    now++;
+    await expect(changed.authenticate(input)).rejects.toMatchObject({
+      code: 'session_denied',
+    });
+    await store.close();
+  });
+  it('allows only retention-capable stores to opt out of directory counts', () => {
+    for (const key of [
+      'maxRowsPerNamespace',
+      'maxPendingEvents',
+      'maxCommandReceiptsPerAccount',
+    ]) {
+      const h = harness(createIdentityDirectory);
+      expect(() =>
+        createIdentityDirectory({
+          ...h.options,
+          limits: { ...h.options.limits, [key]: null },
+        }),
+      ).toThrow(expect.objectContaining({ code: 'invalid_config' }));
     }
   });
 });

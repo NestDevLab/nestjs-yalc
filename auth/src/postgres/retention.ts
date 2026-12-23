@@ -19,6 +19,8 @@ export async function pruneBatch(
   const now = settings.now();
   requireStorage(Number.isSafeInteger(now) && now >= 0);
   const batch = limits.pruneBatchSize;
+  const cutoff =
+    now - Math.max(limits.maxSessionLifetimeMs, limits.replayWindowMs);
   async function remove(sql: string, cutoff: number) {
     const { rowCount } = await client.query(sql, [namespace, batch, cutoff]);
     requireStorage(rowCount !== null);
@@ -47,11 +49,11 @@ export async function pruneBatch(
     `WITH due AS (
     SELECT c.command_id FROM yalc_auth.commands c JOIN yalc_auth.directory_events e
       USING(namespace,command_id,event_id)
-    WHERE c.namespace=$1 AND c.settled AND c.expires_at<=$3 AND e.delivery='acknowledged'
+    WHERE c.namespace=$1 AND c.settled AND c.expires_at<$3 AND e.delivery='acknowledged'
     ORDER BY c.expires_at LIMIT $2 FOR UPDATE OF c,e SKIP LOCKED)
     DELETE FROM yalc_auth.commands c USING due
     WHERE c.namespace=$1 AND c.command_id=due.command_id`,
-    now,
+    cutoff,
   );
 
   const tombstones = await remove(
@@ -66,7 +68,7 @@ export async function pruneBatch(
     INSERT INTO yalc_auth.retired_identities(namespace,issuer_digest,subject_digest,owner_digest,last_link_id)
     SELECT $1,sha256(issuer),sha256(subject),sha256(account_id),link_id FROM retired
     ON CONFLICT(namespace,issuer_digest,subject_digest) DO UPDATE SET last_link_id=excluded.last_link_id`,
-    now - Math.max(limits.maxSessionLifetimeMs, limits.replayWindowMs),
+    cutoff,
   );
 
   const acknowledgedEvents = await remove(

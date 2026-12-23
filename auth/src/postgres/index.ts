@@ -55,7 +55,6 @@ async function execute<T>(
   settings: Settings,
   databaseId: string | undefined,
   work: (client: Client) => Promise<T>,
-  authenticating = false,
 ): Promise<TransactionOutcome<T>> {
   const timeout = settings.limits.transactionTimeoutMs;
   for (let attempt = 0; ; attempt++) {
@@ -63,7 +62,7 @@ async function execute<T>(
     let reusable = false;
     try {
       try {
-        await begin(client, timeout, authenticating);
+        await begin(client, timeout);
         if (databaseId !== undefined) {
           const check = await client.query(
             'SELECT database_id FROM yalc_auth.version WHERE version=1',
@@ -130,26 +129,21 @@ export async function openAuthPostgresStore(
     authenticating = false,
   ) {
     return track(() =>
-      execute(
-        settings,
-        databaseId,
-        async (client) => {
-          const ports = transaction(client, settings, authenticating);
-          const deadline = performance.now() + limits.transactionTimeoutMs;
-          let value: T;
-          try {
-            value = structuredClone(
-              await bounded(work(ports), limits.transactionTimeoutMs),
-            );
-          } finally {
-            ports.stop();
-          }
-          await ports.prepare();
-          requireStorage(performance.now() < deadline);
-          return value;
-        },
-        authenticating,
-      ).catch(() => ({ status: 'unknown' }) as const),
+      execute(settings, databaseId, async (client) => {
+        const ports = transaction(client, settings, authenticating);
+        const deadline = performance.now() + limits.transactionTimeoutMs;
+        let value: T;
+        try {
+          value = structuredClone(
+            await bounded(work(ports), limits.transactionTimeoutMs),
+          );
+        } finally {
+          ports.stop();
+        }
+        await ports.prepare();
+        requireStorage(performance.now() < deadline);
+        return value;
+      }).catch(() => ({ status: 'unknown' }) as const),
     );
   }
   function admin<T>(work: (client: Client) => Promise<T>) {
@@ -202,6 +196,7 @@ export async function openAuthPostgresStore(
     },
     directory: {
       uncertaintyScope: 'account',
+      supportsRetention: true,
       replayWindowMs: limits.replayWindowMs,
       async transaction(ns, work) {
         if (ns !== namespace) return { status: 'confirmed_abort' };

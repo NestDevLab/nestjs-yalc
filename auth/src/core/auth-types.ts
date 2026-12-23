@@ -58,8 +58,15 @@ export interface SessionTransaction {
   getSession(
     namespace: string,
     sessionId: string,
+    currentTokenHash?: string,
   ): Promise<SessionRecord | null>;
   putToken(entry: TokenEntry): Promise<void>;
+  /** Optional conditional idle touch after validating a current credential. */
+  touchSession?(
+    record: SessionRecord,
+    at: number,
+    idleTtlMs: number,
+  ): Promise<'current' | 'changed'>;
   putSession(record: SessionRecord): Promise<void>;
   insertSession(record: SessionRecord): Promise<boolean>;
   insertToken(entry: TokenEntry): Promise<boolean>;

@@ -49,6 +49,7 @@ pool.on('error', reportPoolError);
 const options = {
   pool,
   namespace: 'accounts',
+  touchIntervalMs: 30000,
   limits: {
     maxSessionLifetimeMs: 86400000,
     replayWindowMs: 3600000,
@@ -124,15 +125,47 @@ idle transaction timeout. Only setup serialization failures with confirmed
 rollback get up to two retries. The adapter never replays a callback.
 
 Login, authentication and refresh have no namespace counters or namespace
-catalog lookups. Read-only authentication uses one REPEATABLE READ snapshot
-without row or advisory locks. Updating idle time takes a row lock and can
-fail safely on a concurrent change. The directory still counts account
-links. Explicit null disables only the three optional counts in the example.
+catalog lookups. The directory still counts account links. Only a store
+declaring `supportsRetention: true` can accept explicit null for the three
+optional directory counts in the example. Other stores require finite limits.
+Acknowledging an event frees pending capacity. The event remains part of
+the total row count until retention actually removes it.
 Finite ceilings retain indexed admission checks. If either namespace
 ceiling is enabled, directory mutations take a short advisory lock at
 final admission and recheck the count including concurrent commits.
 The five-row quote, per-record bound, funded admission, link limit and
 command horizon remain in force. There is no session byte accounting.
+
+## Concurrent authentication and idle precision
+
+Authentication reads at READ COMMITTED without row or advisory locks. The
+session lookup checks the current token binding in the same SQL statement,
+so rotation between the two reads cannot authorize the old token. The core
+samples the clock after reading the session for authentication, refresh
+and logout. Expiry is inclusive at the earlier of the stored idle deadline
+and absolute expiry. A clock behind stored activity still fails closed.
+
+The session port adds an optional current token hash to `getSession` and
+an optional `touchSession(record, at, idleTtlMs)` operation. Existing
+transactional adapters can ignore the extra argument and retain the
+`putSession` fallback. PostgreSQL uses one conditional UPDATE for a due
+touch. It advances only an unexpired, unrevoked row at the observed
+revision. It skips competing locks and never shortens a newer timestamp.
+A savepoint isolates a failed touch. A miss or recoverable SQL error
+causes a fresh read of the session. A changed revision, missing session
+or revocation denies the request. An unchanged live session can proceed
+without a successful write. A failure to establish the authoritative
+state or commit the transaction still fails closed.
+
+The optional store setting `touchIntervalMs` is a positive integer in
+milliseconds, defaulting to 30,000. The effective interval is capped at
+one tenth of the idle timeout, rounded down with a one-millisecond floor.
+Requests inside the interval do no writing. For a ten-minute idle limit
+and a 30-second interval, a request 29 seconds after a recorded touch
+leaves the deadline unchanged. Coalescing alone can therefore expire a
+session less than one interval early. Repeated lock skips or failed
+touches can cause earlier expiry at the last persisted deadline.
+No grace time is added to idle or absolute validity.
 
 ## Admission, outcomes and lost replies
 
@@ -200,8 +233,14 @@ age. Allocate pool capacity and pruning throughput for the expected load.
   `store.confirmSettlement(commandId, reservationId)` with the exact pair.
   This records evidence for retention only. It cannot settle or release
   funds. Retry a missed confirmation from durable host evidence. Expired
-  commands remain until both confirmation and acknowledgement. Their single
-  consent and event are removed with them.
+  commands remain until both confirmation and acknowledgement and until
+  the pruning clock is strictly past `expiresAt + max(replayWindowMs,
+  maxSessionLifetimeMs)`. The single consent and event are removed with
+  the receipt. This margin protects against clock skew up to that bound.
+  Keep replica clocks within it and suspend pruning on clock uncertainty.
+  The margin never extends replay authority. Both preflights, including
+  the final write transaction, and reconciliation check the command
+  deadline again after the receipt read, including a miss.
 * Only unlinked identities older than **both** the maximum session lifetime
   and replay window, with no remaining receipt, can be compacted. Keep
   account revisions and a compact issuer, subject and owner digest record
@@ -209,9 +248,31 @@ age. Allocate pool capacity and pruning throughput for the expected load.
   reuse of that retired ID. Relinking requires fresh authority and a new
   random link ID. An old binding cannot pass the current-link guard.
 
-There is no physical disk guarantee. Pending delivery, unconfirmed
-settlement, active identities and compact ownership records can grow.
-Monitor those separately and protect data, backups and sink credentials.
+The primary key of `retired_identities` bounds storage to **one fixed-size
+digest tuple and last link ID per distinct retired issuer/subject pair
+per namespace**. Repeated retirement updates that row in place. The number
+of distinct historical identities has no global bound. Deleting the owner
+record would allow transfer after compaction. Budget for historical
+cardinality and monitor growth alongside live identities and disk space.
+
+Monitor the oldest pending directory event and unconfirmed settlements
+separately from session backlog. Run these queries outside the request
+path with a read-only monitoring role. Subtract the oldest event time
+from the trusted clock to measure lag. A null value means no pending
+event. Alert on increasing lag, settlement count and overdue confirmations.
+
+```sql
+SELECT min(at) AS oldest_pending_directory_event_ms
+FROM yalc_auth.directory_events WHERE namespace=$1 AND delivery='pending';
+
+SELECT count(*) AS unconfirmed_settlements,
+       count(*) FILTER (WHERE expires_at <= $2) AS past_replay_deadline
+FROM yalc_auth.commands WHERE namespace=$1 AND NOT settled;
+```
+
+Bind the namespace as `$1` and current epoch milliseconds as `$2` in the
+second query. Check sink progress or durable settlement evidence before
+acknowledging anything. Protect data, backups and sink credentials.
 Real host proof and routing, durable funding, trusted restart time, restore
 lineage and sink deduplication remain host integration responsibilities.
 
@@ -241,7 +302,10 @@ use real referenced rows for pressure. T40's modeled compaction is
 supplemented by actual SQL pruning. T24 and T38 retain the hold and
 reconciliation assertions. The PostgreSQL amendment replaces a permanent
 facade-wide block with scoped recovery. Additional tests exercise live
-handles, process death, parallelism and expiry.
+handles, process death, parallelism and expiry. Advancing-clock tests
+cover parallel authentication, rotation between reads, revocation during
+touch, contention, deadline races, replica skew and sustained login load.
+A separate T43 case verifies acknowledged delivery against both counts.
 
 ### PostgreSQL equivalents of the [SQLite cases](sqlite-store-cases-v1.md)
 

@@ -58,6 +58,7 @@ export interface PostgresOptions {
   pool: AuthPostgresPool;
   namespace: string;
   limits: PostgresLimits;
+  touchIntervalMs?: number;
   sessionEvents?: 'outbox';
   now?: () => number;
 }
@@ -70,6 +71,7 @@ export function configuration({
   pool,
   namespace,
   sessionEvents,
+  touchIntervalMs = 30000,
   now = Date.now,
   limits,
 }: PostgresOptions) {
@@ -87,6 +89,8 @@ export function configuration({
   );
   requireStorage(
     (sessionEvents === undefined || sessionEvents === 'outbox') &&
+      Number.isSafeInteger(touchIntervalMs) &&
+      touchIntervalMs > 0 &&
       typeof now === 'function' &&
       typeof namespace === 'string' &&
       namespace.length > 0 &&
@@ -104,21 +108,17 @@ export function configuration({
     pool,
     namespace,
     sessionEvents,
+    touchIntervalMs,
     now,
     limits: values as unknown as PostgresLimits,
   };
 }
 
 export type Settings = ReturnType<typeof configuration>;
-export async function begin(client: Client, timeout: number, snapshot = false) {
+export async function begin(client: Client, timeout: number) {
   requireStorage(
-    (
-      await client.query(
-        snapshot
-          ? 'BEGIN ISOLATION LEVEL REPEATABLE READ'
-          : 'BEGIN ISOLATION LEVEL READ COMMITTED',
-      )
-    ).command === 'BEGIN',
+    (await client.query('BEGIN ISOLATION LEVEL READ COMMITTED')).command ===
+      'BEGIN',
   );
   await client.query(`SET LOCAL statement_timeout = ${timeout}`);
   await client.query(

@@ -502,6 +502,8 @@ export function createIdentityDirectory(
       await actorRow(tx, intent.actor);
     }
     const receipt = await storedCommand(tx, intent.horizon.commandId);
+    // Both preflights may have waited on a command key while retention ran.
+    v.horizon(intent.horizon.commandId, time(), limits.replayWindowMs);
     if (receipt) {
       assertReceipt(receipt, intent);
       return { target: null, revision: null, receipt, links: [] };
@@ -1094,6 +1096,7 @@ export function createIdentityDirectory(
       }
       const receipt = await atomic(async (tx) => {
         const found = await storedCommand(tx, horizon.commandId);
+        v.horizon(horizon.commandId, time(), limits.replayWindowMs);
         if (found) {
           v.check(
             found.accountId === accountId &&

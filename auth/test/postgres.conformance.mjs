@@ -261,12 +261,14 @@ function sessionFixture(store) {
             async (...args) => {
               if (name.startsWith('get') || name === 'listSessions') {
                 assert.equal(args[0], logical);
-                const result = await method(namespace, args[1]);
+                const result = await method(namespace, ...args.slice(1));
                 return Array.isArray(result) ? result.map(read) : read(result);
               }
               const [row] = args;
               assert.equal(row.namespace, logical);
               const input = { ...row, namespace };
+              if (name === 'touchSession')
+                return method(input, args[1], args[2]);
               // A30 models an external revocation without incrementing revision.
               // The SQL CAS port requires a revision change on revocation.
               if (name === 'putSession' && row.revokedAt !== null) {

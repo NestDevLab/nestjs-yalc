@@ -151,9 +151,13 @@ export function createAuthCore(options: AuthCoreOptions): AuthCore {
           work({
             getToken: (namespace, tokenHash) =>
               portCall(() => tx.getToken(namespace, tokenHash)),
-            getSession: (namespace, sessionId) =>
-              portCall(() => tx.getSession(namespace, sessionId)),
+            getSession: (namespace, sessionId, tokenHash) =>
+              portCall(() => tx.getSession(namespace, sessionId, tokenHash)),
             putToken: (entry) => portCall(() => tx.putToken(entry)),
+            touchSession: tx.touchSession
+              ? (record, at, idle) =>
+                  portCall(() => tx.touchSession!(record, at, idle))
+              : undefined,
             putSession: (record) => portCall(() => tx.putSession(record)),
             insertSession: (record) => portCall(() => tx.insertSession(record)),
             insertToken: (entry) => portCall(() => tx.insertToken(entry)),
@@ -192,11 +196,15 @@ export function createAuthCore(options: AuthCoreOptions): AuthCore {
     tx: SessionTransaction,
     token: string,
     context: RequestContext,
-    at: number,
-  ): Promise<{ entry: TokenEntry; record: SessionRecord }> => {
+    authenticateOnly = false,
+  ): Promise<{ entry: TokenEntry; record: SessionRecord; at: number }> => {
     const entry = await tx.getToken(namespace, hash(token));
     if (!entry || entry.namespace !== namespace) fail('session_denied');
-    const record = await tx.getSession(namespace, entry.sessionId);
+    const record = await tx.getSession(
+      namespace,
+      entry.sessionId,
+      authenticateOnly ? entry.tokenHash : undefined,
+    );
     if (
       !record ||
       record.namespace !== namespace ||
@@ -205,6 +213,9 @@ export function createAuthCore(options: AuthCoreOptions): AuthCore {
       record.revokedAt !== null
     )
       fail('session_denied');
+    // Sample after storage waits so a concurrent touch cannot make a
+    // previously sampled clock appear to go backwards.
+    const at = time();
     if (
       at < record.createdAt ||
       at < record.lastSeenAt ||
@@ -214,7 +225,7 @@ export function createAuthCore(options: AuthCoreOptions): AuthCore {
     )
       fail('session_expired');
     checkCsrf(context, record);
-    return { entry, record };
+    return { entry, record, at };
   };
   const tokenInput = (
     raw: unknown,
@@ -296,20 +307,27 @@ export function createAuthCore(options: AuthCoreOptions): AuthCore {
   };
   const authenticate: AuthCore['authenticate'] = async (raw) => {
     const { token, context } = tokenInput(raw, 'authenticate');
-    const at = time();
     return atomic(async (tx) => {
-      const { entry, record } = await checkedSession(tx, token, context, at);
+      const { entry, record, at } = await checkedSession(
+        tx,
+        token,
+        context,
+        true,
+      );
       if (entry.state !== 'current') fail('session_denied');
-      if (at > record.lastSeenAt)
-        await tx.putSession({ ...record, lastSeenAt: at });
+      if (at > record.lastSeenAt) {
+        if (tx.touchSession) {
+          if ((await tx.touchSession(record, at, idleTtlMs)) !== 'current')
+            fail('session_denied');
+        } else await tx.putSession({ ...record, lastSeenAt: at });
+      }
       return profile(record);
     }, 'authenticate');
   };
   const refresh: AuthCore['refresh'] = async (raw) => {
     const { token, context } = tokenInput(raw, 'refresh');
-    const at = time();
     const outcome = await atomic(async (tx) => {
-      const { entry, record } = await checkedSession(tx, token, context, at);
+      const { entry, record, at } = await checkedSession(tx, token, context);
       if (entry.state === 'rotated') {
         const revoked = {
           ...record,
@@ -357,7 +375,6 @@ export function createAuthCore(options: AuthCoreOptions): AuthCore {
   };
   const logout: AuthCore['logout'] = async (raw) => {
     const { token, context } = tokenInput(raw, 'logout');
-    const at = time();
     return atomic(async (tx) => {
       const entry = await tx.getToken(namespace, hash(token));
       if (!entry) return { revoked: false };
@@ -370,6 +387,7 @@ export function createAuthCore(options: AuthCoreOptions): AuthCore {
         fail('session_denied');
       checkCsrf(context, record);
       if (record.revokedAt !== null) return { revoked: false };
+      const at = time();
       if (
         at < record.createdAt ||
         at < record.lastSeenAt ||

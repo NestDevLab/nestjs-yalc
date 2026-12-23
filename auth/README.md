@@ -100,3 +100,9 @@ Pass the returned `sessions` to `createAuthCore` and `directory` as the
 Opening starts bounded retention. Call `close()` before ending the pool.
 Session events require `sessionEvents: 'outbox'`. Read the PostgreSQL amendment
 for lost replies, optional directory ceilings, settlement and delivery acknowledgement.
+
+PostgreSQL coalesces idle activity writes. Set `touchIntervalMs` on the store
+(default 30 seconds, capped at one tenth of the idle timeout with a 1 ms floor).
+The last recorded activity can lag by less than one interval under normal
+operation. Busy or failed touches can leave it further behind. A session can
+expire early, never later than its persisted idle or absolute deadline.

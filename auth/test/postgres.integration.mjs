@@ -48,11 +48,15 @@ const pool = new pg.Pool({
   idleTimeoutMillis: 1000,
 });
 const second = new pg.Pool({ ...config, database, max: 1 });
+function advancingClock(start = 10000) {
+  let now = start;
+  return () => now++;
+}
 const options = (namespace = 'app', source = pool) => ({
   pool: source,
   namespace,
   sessionEvents: 'outbox',
-  now: () => 10000,
+  now: advancingClock(),
   limits: {
     maxSessionLifetimeMs: 1000,
     replayWindowMs: 1000,
@@ -136,6 +140,7 @@ if (process.env.AUTH_PG_CHILD_DB) {
   );
   await sessions(createAuthCore, {
     namespace,
+    now: advancingClock(),
     sessions: store.sessions,
   }).login();
   await new Promise(() => {});
@@ -189,7 +194,11 @@ test('two connections rotate once, commit reuse revocation and retain only canon
   const namespace = 'sessions';
   const store = await setup(namespace);
   const peer = await open(options(namespace, second));
-  const h = sessions(createAuthCore, { namespace, sessions: store.sessions });
+  const h = sessions(createAuthCore, {
+    namespace,
+    sessions: store.sessions,
+    now: advancingClock(),
+  });
   const issued = await h.login();
   const other = createAuthCore({ ...h.options, sessions: peer.sessions });
   const input = {
@@ -517,12 +526,14 @@ test('lost session commit never issues credentials, lost rollback never confirms
 
 test('server disconnect while a callback is active cannot report an abort', async () => {
   const ns = 'disconnect';
+  const now = advancingClock();
   await migrate(options(ns));
   const healthy = await open(options(ns));
   const s = await open(options(ns, second));
   await sessions(createAuthCore, {
     namespace: ns,
     sessions: healthy.sessions,
+    now,
     randomBytes,
   }).login();
   const {
@@ -542,6 +553,7 @@ test('server disconnect while a callback is active cannot report an abort', asyn
     await sessions(createAuthCore, {
       namespace: ns,
       sessions: handle.sessions,
+      now,
       randomBytes,
     }).login();
   }
@@ -549,6 +561,7 @@ test('server disconnect while a callback is active cannot report an abort', asyn
 
 test('different accounts overlap after successful login and link writes on eight backends', async () => {
   const namespace = 'parallel';
+  const now = advancingClock();
   const o = options(namespace);
   await migrate(o);
   const clients = new Set();
@@ -580,7 +593,7 @@ test('different accounts overlap after successful login and link writes on eight
     const accountId = 'account-' + i;
     const h = directory(createIdentityDirectory, {
       seedActor: false,
-      options: { namespace, directoryStore: store.directory, randomBytes },
+      options: { namespace, directoryStore: store.directory, randomBytes, now },
     });
     const actor = 'actor-' + i;
     h.proofs.set('alice', identity(actor));
@@ -606,6 +619,7 @@ test('different accounts overlap after successful login and link writes on eight
     const login = sessions(createAuthCore, {
       namespace,
       sessions: store.sessions,
+      now,
       randomBytes,
       resolveIdentity: async () => ({ accountId: 'login-' + i }),
     });
@@ -628,7 +642,11 @@ test('one command across concurrent provisioning calls funds a single receipt an
   const store = await setup(namespace);
   const h = directory(createIdentityDirectory, {
     seedActor: false,
-    options: { namespace, directoryStore: store.directory },
+    options: {
+      namespace,
+      directoryStore: store.directory,
+      now: advancingClock(),
+    },
   });
   const values = await Promise.all([h.provision(), h.provision()]);
   assert.deepEqual(values.map((v) => v.replay).sort(), [false, true]);
@@ -700,10 +718,12 @@ for (const phase of ['before', 'during', 'after']) {
       if (phase === 'before') assert.equal(record, null);
       else assert.equal(record.sessionId, key);
       assert.equal((await outbox(namespace)).length, record ? 1 : 0);
+      const now = advancingClock(10001);
       for (const store of [healthy, fresh]) {
         await sessions(createAuthCore, {
           namespace,
           sessions: store.sessions,
+          now,
           randomBytes,
         }).login();
       }
@@ -771,10 +791,18 @@ test('queue overflow is storage_busy before checkout, handle survives', async ()
   });
   await ready;
   const before = begins;
-  const h = sessions(createAuthCore, { namespace, sessions: store.sessions });
+  const h = sessions(createAuthCore, {
+    namespace,
+    sessions: store.sessions,
+    now: advancingClock(),
+  });
   const d = directory(createIdentityDirectory, {
     seedActor: false,
-    options: { namespace, directoryStore: store.directory },
+    options: {
+      namespace,
+      directoryStore: store.directory,
+      now: advancingClock(),
+    },
   });
   await assert.rejects(h.login(), { code: 'storage_busy' });
   await assert.rejects(d.provision(), { code: 'storage_busy' });
@@ -804,7 +832,10 @@ test('read-only authentication takes no row or advisory locks and has no namespa
     sql.join(' '),
     /UPDATE|advisory|namespaces|capacity|fences/,
   );
-  h.setTime(10001);
+  h.setTime(10009);
+  await h.core.authenticate({ token: issued.token, context: readBearer() });
+  assert.doesNotMatch(sql.join(' '), /UPDATE|advisory/);
+  h.setTime(10010);
   await h.core.authenticate({ token: issued.token, context: readBearer() });
   assert.match(sql.join(' '), /UPDATE yalc_auth.sessions/);
 });
@@ -845,6 +876,7 @@ test(
     const h = sessions(createAuthCore, {
       namespace,
       sessions: a.sessions,
+      now: o.now,
       randomBytes,
       resolveIdentity: async () => ({ accountId: 'user-' + ++sequence }),
     });
@@ -882,6 +914,7 @@ test(
       for (let wave = 0; wave < 4; wave++) await burst(n);
     }
     assert.equal((await outbox(namespace)).length, sequence);
+    t.diagnostic(sequence + ' distinct-account logins, zero refusals');
     await a.close();
   },
 );
@@ -907,7 +940,7 @@ test(
     const replica = (source) => ({
       ...options(namespace, source),
       sessionEvents: undefined,
-      now: () => now,
+      now: () => now++,
     });
     await migrate(replica(pool));
     const other = new pg.Pool({ ...config, database, max: 12 });
@@ -925,7 +958,7 @@ test(
         resolveIdentity: async () => ({
           accountId: 'account-' + (++sequence % 80),
         }),
-        now: () => now,
+        now: () => now++,
       }),
     );
     for (let n = 0; n < 128; n++) {
@@ -947,6 +980,10 @@ test(
         events: 0,
       });
     }
+    t.diagnostic(
+      sequence +
+        ' logins over 128 cycles, 80 to zero sessions and tokens each cycle',
+    );
     await Promise.all(stores.map((s) => s.close()));
   },
 );
@@ -958,7 +995,7 @@ test('automatic pruners tolerate failure, stalled consumer and acknowledgement o
     const o = options(namespace, source);
     o.limits.pruneIntervalMs = 25;
     o.limits.pruneBatchSize = 8;
-    o.now = () => now;
+    o.now = () => now++;
     return o;
   };
   await migrate(replica(pool));
@@ -973,6 +1010,7 @@ test('automatic pruners tolerate failure, stalled consumer and acknowledgement o
   const h = sessions(createAuthCore, {
     namespace,
     sessions: a.sessions,
+    now: () => now++,
     randomBytes,
   });
   for (let n = 0; n < 40; n++) {
@@ -984,7 +1022,10 @@ test('automatic pruners tolerate failure, stalled consumer and acknowledgement o
     tokens: 40,
     events: 80,
   });
-  now = 11000;
+  const [first] = (await outbox(namespace)).sort(
+    (x, y) => Number(x.at) - Number(y.at),
+  );
+  now += 1000;
   async function until(fn) {
     const deadline = Date.now() + 5000;
     while (!(await fn())) {
@@ -995,7 +1036,7 @@ test('automatic pruners tolerate failure, stalled consumer and acknowledgement o
   await until(
     async () =>
       a.metrics().pruneFailures > 0 &&
-      b.metrics().lastBatch?.oldestPendingAt === 10000 &&
+      b.metrics().lastBatch?.oldestPendingAt === Number(first.at) &&
       (await sessionCounts(namespace)).sessions === 0,
   );
   assert.equal((await outbox(namespace)).length, 80);
@@ -1047,7 +1088,7 @@ test('retirement requires expiry, acknowledgement and settlement, and never revi
     )
   ).rows;
   assert.equal(receipts.length, 3);
-  now = 11000;
+  now = 12001;
   assert.equal((await a.prune()).commands, 0);
   for (const row of receipts) {
     assert.equal(await a.confirmSettlement(row.command_id, 'wrong'), false);
@@ -1064,9 +1105,7 @@ test('retirement requires expiry, acknowledgement and settlement, and never revi
   }
   const compacted = await a.prune();
   assert.equal(compacted.commands, 3);
-  assert.equal(compacted.tombstones, 0);
-  now++;
-  assert.equal((await a.prune()).tombstones, 1);
+  assert.equal(compacted.tombstones, 1);
   assert.deepEqual(
     await a.directory.transaction(namespace, (tx) => tx.getLink(bob.linkId)),
     { status: 'committed', value: null },
@@ -1177,7 +1216,11 @@ test('close drains an outstanding COMMIT reply and never reopens admission', asy
   );
   await migrate(o);
   const a = await open(o);
-  const h = sessions(createAuthCore, { namespace, sessions: a.sessions });
+  const h = sessions(createAuthCore, {
+    namespace,
+    sessions: a.sessions,
+    now: advancingClock(),
+  });
   armed = true;
   const login = h.login();
   await ready;
@@ -1192,4 +1235,392 @@ test('close drains an outstanding COMMIT reply and never reopens admission', asy
   assert.equal(closed, true);
   await a.close();
   assert.equal((await outbox(namespace)).length, 1);
+});
+
+test('advancing idle clock admits every valid request across batches, sessions and replicas', async (t) => {
+  const namespace = 'parallel-auth';
+  const concurrentPool = new pg.Pool({ ...config, database, max: 50 });
+  t.after(() => concurrentPool.end());
+  let now = 10000;
+  const o = {
+    ...options(namespace, concurrentPool),
+    touchIntervalMs: 1,
+    now: () => now,
+  };
+  await migrate(o);
+  const a = await open(o),
+    b = await open({ ...o, pool: second });
+  const h = sessions(createAuthCore, {
+    namespace,
+    sessions: a.sessions,
+    now: o.now,
+    randomBytes,
+  });
+  const clients = [
+    h.core,
+    createAuthCore({ ...h.options, sessions: b.sessions }),
+  ];
+  const issued = await h.login(undefined, bearer());
+  for (const n of [2, 6, 10, 20]) {
+    let count = 0;
+    for (let i = 0; i < 20; i++) {
+      now++;
+      const results = await Promise.all(
+        Array.from({ length: n }, () =>
+          clients[0].authenticate({
+            token: issued.token,
+            context: readBearer(),
+          }),
+        ),
+      );
+      assert.ok(results.every((p) => p.sessionId === issued.profile.sessionId));
+      count += results.length;
+    }
+    t.diagnostic(n + ' simultaneous x 20 batches, ' + count + ' authenticated');
+  }
+  const multi = createAuthCore({ ...h.options, now: () => ++now });
+  const many = await Promise.all(
+    Array.from({ length: 8 }, () =>
+      multi.login({
+        providerId: 'external',
+        proof: 'alice-proof',
+        context: bearer(),
+      }),
+    ),
+  );
+  now += 5;
+  const active = await Promise.all(
+    Array.from({ length: 80 }, (_, i) =>
+      clients[i % 2].authenticate({
+        token: many[i % 8].token,
+        context: readBearer(),
+      }),
+    ),
+  );
+  assert.equal(new Set(active.map((p) => p.sessionId)).size, 8);
+  assert.equal(new Set(active.map((p) => p.accountId)).size, 1);
+  // Sample a new millisecond for each call, including through a wrapper
+  // that ignores the optional authentication hint.
+  for (const drop of [false, true]) {
+    const sessions = drop
+      ? { transaction: (work) => a.sessions.transaction(work) }
+      : a.sessions;
+    const client = createAuthCore({ ...h.options, now: () => ++now, sessions });
+    const result = await Promise.all(
+      Array.from({ length: 50 }, () =>
+        client.authenticate({ token: issued.token, context: readBearer() }),
+      ),
+    );
+    assert.equal(result.length, 50);
+  }
+  const saved = await pool.query(
+    'SELECT last_seen_at FROM yalc_auth.sessions WHERE namespace=$1 AND session_id=$2',
+    [namespace, issued.profile.sessionId],
+  );
+  assert.ok(now - Number(saved.rows[0].last_seen_at) < 3);
+});
+
+test('a concurrent revocation or rotation cannot be overwritten by a stale touch', async () => {
+  for (const action of ['revoke', 'refresh', 'between-reads']) {
+    const namespace = 'touch-' + action;
+    let now = 10000,
+      pause = false,
+      release,
+      entered;
+    const gate = new Promise((r) => {
+        release = r;
+      }),
+      ready = new Promise((r) => {
+        entered = r;
+      });
+    const o = {
+      ...options(
+        namespace,
+        intercept(async (sql) => {
+          if (
+            pause &&
+            (action === 'between-reads'
+              ? sql.startsWith('SELECT * FROM yalc_auth.tokens')
+              : sql === 'SAVEPOINT idle_touch')
+          ) {
+            entered();
+            await gate;
+          }
+        }),
+      ),
+      now: () => now,
+    };
+    await migrate(o);
+    const a = await open(o),
+      b = await open({ ...o, pool: second });
+    const h = sessions(createAuthCore, {
+      namespace,
+      now: o.now,
+      sessions: a.sessions,
+    });
+    const other = createAuthCore({ ...h.options, sessions: b.sessions });
+    const issued = await h.login(undefined, bearer());
+    const auth = () =>
+      h.core.authenticate({ token: issued.token, context: readBearer() });
+    const refresh = () =>
+      other.refresh({ token: issued.token, context: bearer() });
+    now += 10;
+    pause = true;
+    const waiting = assert.rejects(auth(), { code: 'session_denied' });
+    await ready;
+    now++;
+    const next =
+      action === 'revoke'
+        ? await other.revokeAll('account-alice')
+        : await refresh();
+    now++;
+    release();
+    await waiting;
+    await assert.rejects(auth(), { code: 'session_denied' });
+    if (action !== 'revoke') {
+      now++;
+      await assert.rejects(refresh(), { code: 'session_reused' });
+      await assert.rejects(
+        other.authenticate({ token: next.token, context: readBearer() }),
+        { code: 'session_denied' },
+      );
+    } else assert.equal(next.revoked, 1);
+  }
+});
+
+test('idle deadline is inclusive even when a batched request waits for storage at the interval boundary', async () => {
+  const namespace = 'idle-boundary';
+  let now = 10000,
+    delayed = false;
+  const o = {
+    ...options(
+      namespace,
+      intercept((sql) => {
+        if (delayed && sql.includes('FROM yalc_auth.sessions WHERE')) now++;
+      }),
+    ),
+    now: () => now,
+    touchIntervalMs: 10,
+  };
+  await migrate(o);
+  const a = await open(o);
+  const h = sessions(createAuthCore, {
+    namespace,
+    now: o.now,
+    sessions: a.sessions,
+  });
+  const issued = await h.login(undefined, bearer());
+  const auth = () =>
+    h.core.authenticate({ token: issued.token, context: readBearer() });
+  now += 9;
+  await auth();
+  now++;
+  await auth();
+  now += 9;
+  await auth();
+  const result = await a.sessions.transaction((tx) =>
+    tx.getSession(namespace, issued.profile.sessionId),
+  );
+  assert.equal(result.lastSeenAt, 10010);
+  now = 10109;
+  delayed = true;
+  await Promise.all(
+    Array.from({ length: 10 }, () =>
+      assert.rejects(auth(), { code: 'session_expired' }),
+    ),
+  );
+  assert.ok(now >= 10110);
+  delayed = false;
+  const secondLogin = await h.login(undefined, bearer());
+  for (let i = 1; i <= 11; i++) {
+    now += 90;
+    await h.core.authenticate({
+      token: secondLogin.token,
+      context: readBearer(),
+    });
+  }
+  now += 10;
+  await assert.rejects(
+    h.core.authenticate({ token: secondLogin.token, context: readBearer() }),
+    { code: 'session_expired' },
+  );
+});
+
+for (const skew of [1, 1000]) {
+  test(
+    'pruning with ' + skew + ' ms skew cannot replay an old link as new',
+    async () => {
+      const namespace = 'skew-' + skew;
+      let now = 10000;
+      const o = { ...options(namespace), now: () => now };
+      await migrate(o);
+      const a = await open(o);
+      const b = await open({ ...o, pool: second, now: () => now + skew });
+      const h = directory(createIdentityDirectory, {
+        seedActor: false,
+        options: {
+          namespace,
+          directoryStore: a.directory,
+          randomBytes,
+          now: o.now,
+        },
+      });
+      const actor = await h.provision(commandId(), 'alice');
+      Object.assign(h.bindings.get('session-alice'), {
+        namespace,
+        linkId: actor.linkId,
+      });
+      now++;
+      const old = commandId(10000, 2);
+      const bob = await h.link(old);
+      now++;
+      await h.unlink(commandId(10000, 3), bob.linkId);
+      for (const entry of h.capacitySnapshot()) {
+        assert.equal(entry.state, 'settled');
+        assert.ok(
+          await a.confirmSettlement(entry.commandId, entry.reservationId),
+        );
+        assert.deepEqual(
+          await a.directory.transaction(namespace, async (tx) => {
+            const receipt = await tx.getCommand(entry.commandId);
+            return tx.acknowledgeEvent(receipt.eventId);
+          }),
+          { status: 'committed', value: true },
+        );
+      }
+      now = 10999;
+      assert.equal((await b.prune()).commands, 0);
+      assert.deepEqual(await h.link(old), { ...bob, replay: true });
+      assert.equal(await h.directory.resolveIdentity(identity('bob')), null);
+      assert.equal(
+        (await h.list()).links.filter((link) => link.usable).length,
+        1,
+      );
+      now = 11000;
+      await assert.rejects(h.link(old), { code: 'command_expired' });
+      now = 12000 - skew;
+      assert.equal((await b.prune()).commands, 0);
+      now++;
+      assert.equal((await b.prune()).commands, 3);
+      await assert.rejects(h.link(old), { code: 'command_expired' });
+      assert.equal(await h.directory.resolveIdentity(identity('bob')), null);
+    },
+  );
+}
+
+test('deadline is checked after the final receipt read even if pruning ran during admission', async () => {
+  const namespace = 'expired-in-flight';
+  let now = 10000,
+    reads = 0;
+  const o = { ...options(namespace), now: () => now };
+  await migrate(o);
+  const b = await open({ ...o, pool: second });
+  const a = await open({
+    ...o,
+    pool: intercept(async (sql) => {
+      if (sql.startsWith('SELECT * FROM yalc_auth.commands') && ++reads === 2) {
+        now = 11000;
+        await b.prune();
+      }
+    }),
+  });
+  const h = directory(createIdentityDirectory, {
+    seedActor: false,
+    options: { namespace, directoryStore: a.directory, now: o.now },
+  });
+  await assert.rejects(h.provision(), { code: 'command_expired' });
+  assert.equal(reads, 2);
+  assert.equal(h.capacitySnapshot()[0].state, 'released');
+  assert.equal(await counts(namespace), 0);
+});
+
+test('T43 PostgreSQL acknowledgement removes only pending pressure and survives reopen', async () => {
+  const namespace = 'ack-count';
+  const a = await setup(namespace);
+  const now = advancingClock();
+  const h = directory(createIdentityDirectory, {
+    seedActor: false,
+    options: { namespace, directoryStore: a.directory, randomBytes, now },
+  });
+  const actor = await h.provision(commandId(), 'alice');
+  Object.assign(h.bindings.get('session-alice'), {
+    namespace,
+    linkId: actor.linkId,
+  });
+  const count = async (tx) => [
+    await tx.countPendingEvents(),
+    await tx.countRows(),
+  ];
+  const receipt = await a.directory.transaction(namespace, async (tx) => {
+    const row = await tx.getCommand(commandId());
+    const before = await count(tx);
+    const acknowledged = await tx.acknowledgeEvent(row.eventId);
+    return { before, acknowledged, after: await count(tx) };
+  });
+  assert.deepEqual(receipt, {
+    status: 'committed',
+    value: { before: [1, 5], acknowledged: true, after: [0, 5] },
+  });
+  const b = await open(options(namespace, second));
+  assert.deepEqual(await b.directory.transaction(namespace, count), {
+    status: 'committed',
+    value: [0, 5],
+  });
+  const withCap = (maxRowsPerNamespace) =>
+    createIdentityDirectory({
+      ...h.options,
+      directoryStore: b.directory,
+      limits: { ...h.options.limits, maxRowsPerNamespace, maxPendingEvents: 1 },
+    });
+  const link = {
+    sessionUse: { token: 'alice-session', context: { transport: 'test' } },
+    currentProof: { providerId: 'providerA', proof: 'alice' },
+    targetProof: { providerId: 'providerA', proof: 'bob' },
+    commandId: commandId(10000, 2),
+    consent: 'consent-receipt',
+  };
+  await assert.rejects(withCap(9).link(link), { code: 'capacity_exceeded' });
+  assert.equal((await withCap(10).link(link)).status, 'linked');
+  assert.deepEqual(await b.directory.transaction(namespace, count), {
+    status: 'committed',
+    value: [1, 9],
+  });
+});
+
+test('busy rows and a rejected optional touch preserve the decision but never extend idle validity', async (t) => {
+  const namespace = 'optional-touch';
+  let now = 10000;
+  const o = { ...options(namespace), now: () => now };
+  await migrate(o);
+  const a = await open(o);
+  const h = sessions(createAuthCore, {
+    namespace,
+    sessions: a.sessions,
+    now: o.now,
+  });
+  const issued = await h.login(undefined, bearer());
+  const auth = () =>
+    h.core.authenticate({ token: issued.token, context: readBearer() });
+  const lock = await second.connect();
+  t.after(() => lock.release(true));
+  await lock.query('BEGIN');
+  await lock.query(
+    'SELECT session_id FROM yalc_auth.sessions WHERE namespace=$1 FOR UPDATE',
+    [namespace],
+  );
+  now += 10;
+  await auth();
+  await lock.query('ROLLBACK');
+  await pool.query(`CREATE FUNCTION reject_test_touch() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'test touch failure'; END $$;
+    CREATE TRIGGER reject_test_touch BEFORE UPDATE ON yalc_auth.sessions FOR EACH ROW
+      WHEN (NEW.namespace='optional-touch') EXECUTE FUNCTION reject_test_touch()`);
+  now += 10;
+  await auth();
+  const saved = await a.sessions.transaction((tx) =>
+    tx.getSession(namespace, issued.profile.sessionId),
+  );
+  assert.equal(saved.lastSeenAt, 10000);
+  now = 10100;
+  await assert.rejects(auth(), { code: 'session_expired' });
 });
