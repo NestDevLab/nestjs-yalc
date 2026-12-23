@@ -15,6 +15,8 @@ standalone SQL and PostgreSQL helpers independent of Nest and other YALC
 packages. The graph check enforces cycles and package boundaries today.
 Layer assignments describe the direction for refactoring.
 
+A PR that touches the check scripts, the exception lists or .github says so at the top of its description; its reviewer runs the checks taken from dev, not the PR's version
+
 ## Run locally
 
 Use Node 24 and the locked dependencies. Both `npm run ci:checks` and the

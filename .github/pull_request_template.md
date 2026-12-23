@@ -1,3 +1,5 @@
+<!-- A PR that touches the check scripts, the exception lists or .github says so at the top of its description; its reviewer runs the checks taken from dev, not the PR's version -->
+
 ## Intent
 
 <!-- One coherent outcome. Link an existing issue or stack when applicable. -->
