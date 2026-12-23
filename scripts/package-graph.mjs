@@ -6,6 +6,13 @@ import {
   readJson,
 } from './public-package-manifest.mjs';
 
+export function requireGraphRuntime(version) {
+  if (Number.parseInt(version, 10) < 24)
+    throw new Error(
+      `Package graph checks require Node.js 24 or later. Found v${version}.`,
+    );
+}
+
 const testFile = /(^|\/)(__tests__|__mocks__)\/|\.(spec|test)\.[cm]?[jt]sx?$/;
 
 // Keep the original literal's position so two imports from the same module
@@ -48,11 +55,12 @@ function discoverWorkspaces(root) {
     );
   const files = workspaces.flatMap(({ dir }) => {
     const src = path.join(dir, 'src');
+    const hasSource = ts.sys.directoryExists(src);
     return ts.sys
       .readDirectory(
-        ts.sys.directoryExists(src) ? src : dir,
+        hasSource ? src : dir,
         ['.ts', '.mts', '.cts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'],
-        ['node_modules', 'dist', 'var'],
+        hasSource ? ['**/node_modules'] : ['**/node_modules', 'dist', 'var'],
       )
       .filter((file) => owner(file).dir === dir);
   });
@@ -87,12 +95,31 @@ function classify(file, options) {
   }));
 }
 
-function targetPackage(specifier, file, options, owner) {
-  if (!specifier.startsWith('.')) return getPackageDependencyName(specifier);
-  const resolved =
-    ts.resolveModuleName(specifier, file, options, ts.sys).resolvedModule
-      ?.resolvedFileName ?? path.resolve(path.dirname(file), specifier);
-  return owner(resolved)?.pkg.name ?? '<outside workspaces>';
+function targetPackage(specifier, file, options, owner, cache) {
+  // Published names are dependencies even when the package isn't installed.
+  if (specifier.startsWith('@nestjs-yalc/'))
+    return getPackageDependencyName(specifier);
+  const resolve = (mode) =>
+    ts.resolveModuleName(
+      specifier,
+      file,
+      options,
+      ts.sys,
+      cache,
+      undefined,
+      mode,
+    ).resolvedModule;
+  if (specifier.startsWith('.')) {
+    const target =
+      resolve()?.resolvedFileName ??
+      path.resolve(path.dirname(file), specifier);
+    return owner(target)?.pkg.name ?? '<outside workspaces>';
+  }
+  // Prefer ESM so a built workspace directory cannot shadow an installed
+  // package such as graphql. Also check extensionless baseUrl and paths imports.
+  const resolved = resolve(ts.ModuleKind.ESNext) ?? resolve();
+  if (resolved && !resolved.isExternalLibraryImport)
+    return owner(resolved.resolvedFileName)?.pkg.name;
 }
 
 function isDeclared(pkg, name, test) {
@@ -107,6 +134,11 @@ export function scanWorkspaces(root) {
   const { files, owner } = discoverWorkspaces(root);
   const { compilerOptions } = readJson(path.join(root, 'tsconfig.json'));
   const { options } = ts.convertCompilerOptionsFromJson(compilerOptions, root);
+  const cache = ts.createModuleResolutionCache(
+    root,
+    ts.createGetCanonicalFileName(ts.sys.useCaseSensitiveFileNames),
+    options,
+  );
   const imports = [];
   for (const file of files) {
     const { pkg } = owner(file);
@@ -114,9 +146,8 @@ export function scanWorkspaces(root) {
     const test = testFile.test(relative);
     for (const { specifier, runtime } of classify(file, options)) {
       const crossing = specifier.startsWith('.');
-      const to = targetPackage(specifier, file, options, owner);
-      if (to === pkg.name || (!crossing && !to.startsWith('@nestjs-yalc/')))
-        continue;
+      const to = targetPackage(specifier, file, options, owner, cache);
+      if (!to || to === pkg.name) continue;
       imports.push({
         from: pkg.name,
         to,

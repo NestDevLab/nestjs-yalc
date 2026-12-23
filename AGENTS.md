@@ -1,7 +1,7 @@
 # NestJS YALC — AI Agent Guide
 
 - Scope: this file applies when working in `nestjs-yalc`. Run commands from that directory.
-- Runtime: Node 20, ESM (`type: module`, `moduleResolution: NodeNext`, TypeScript strict). Install with `npm ci` (workspaces enabled).
+- Runtime: Node 24, ESM (`type: module`, `moduleResolution: NodeNext`, TypeScript strict). Install with `npm ci` (workspaces enabled).
 - Workspaces/packages: app, audit, crud-gen, aws-helpers, data-loader, database, errors, event-manager, field-middleware, graphql, interfaces, jest, logger, types, types-extends, utils; examples in `examples/` (skeleton-app, skeleton-module).
 - When you need package details, read `docs/README.md` and package READMEs (e.g., `crud-gen/README.md`) before changing code.
 - Documentation discipline: whenever you add or change meaningful behavior, update existing docs or create new ones that reflect the change (usage, rationale, examples) before handing off.
@@ -43,7 +43,7 @@
 - Keep generated artefacts out of git; only source/metadata should be committed.
 
 ## CI/CD
-- GitHub Actions `libs.yml` runs lint/build/test on dev/master/PR (Node 20, `npm ci --prefer-offline --no-audit`). PR labels `pr-version-patch/minor` trigger the auto version-bump workflow.
+- GitHub Actions `libs.yml` runs lint/build/test on dev/master/PR (Node 24, `npm ci --prefer-offline --no-audit`). PR labels `pr-version-patch/minor` trigger the auto version-bump workflow.
 
 ## Docs and references
 - Overview: `docs/README.md`

@@ -26,6 +26,9 @@ function resolve(dir, specifier) {
   return file;
 }
 
+const testPath =
+  /(^|\/)(__tests__|__mocks__|__fixtures?__|fixtures?)(\/|$)|\.(spec|test)\.[^/]+$/i;
+
 function deepPaths(dir, pkg) {
   const paths = new Set();
   const files = fs
@@ -40,14 +43,18 @@ function deepPaths(dir, pkg) {
           .join('/'),
     );
   for (const [key, target] of Object.entries(pkg.exports)) {
-    if (key === '.') continue;
+    if (key === '.' || testPath.test(key)) continue;
     if (!key.includes('*')) {
-      paths.add(key);
+      if (!testPath.test(target)) paths.add(key);
       continue;
     }
     const [prefix, suffix] = target.split('*');
     for (const file of files) {
-      if (file.startsWith(prefix) && file.endsWith(suffix)) {
+      if (
+        !testPath.test(file) &&
+        file.startsWith(prefix) &&
+        file.endsWith(suffix)
+      ) {
         paths.add(
           key.replace(
             '*',

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import {
   checkExceptions,
+  requireGraphRuntime,
   scanWorkspaces,
   graphReport,
 } from './package-graph.mjs';
@@ -16,27 +17,27 @@ const snapshotPath = 'test/fixtures/package-exports.json';
 const git = (...args) =>
   execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8' }).trim();
 
-if (import.meta.main) {
-  if (process.argv.includes('--update-exports')) {
-    fs.writeFileSync(
-      snapshotPath,
-      JSON.stringify(snapshotExports(), null, 2) + '\n',
-    );
-  } else {
-    const current = readJson(exceptionsPath);
-    const report = graphReport(scanWorkspaces(repoRoot), current);
-    process.stdout.write(JSON.stringify(report, null, 2) + '\n');
-    const errors = [
-      ...checkExceptions(
-        report.production.violations,
-        current,
-        committedBaseline(current, git, process.env),
-      ),
-      ...checkExports(readJson(snapshotPath), snapshotExports()),
-    ];
-    if (errors.length) {
-      process.stderr.write(errors.join('\n') + '\n');
-      process.exitCode = 1;
-    }
+requireGraphRuntime(process.versions.node);
+
+if (process.argv.includes('--update-exports')) {
+  fs.writeFileSync(
+    snapshotPath,
+    JSON.stringify(snapshotExports(), null, 2) + '\n',
+  );
+} else {
+  const current = readJson(exceptionsPath);
+  const report = graphReport(scanWorkspaces(repoRoot), current);
+  process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+  const errors = [
+    ...checkExceptions(
+      report.production.violations,
+      current,
+      committedBaseline(git, process.env),
+    ),
+    ...checkExports(readJson(snapshotPath), snapshotExports()),
+  ];
+  if (errors.length) {
+    process.stderr.write(errors.join('\n') + '\n');
+    process.exitCode = 1;
   }
 }

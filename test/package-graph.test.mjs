@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -7,6 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   checkExceptions,
+  requireGraphRuntime,
   graphReport,
   scanWorkspaces,
   summarize,
@@ -237,7 +237,7 @@ test('the checked-in list must fit the committed base, even after a same-count r
     fs.readFileSync('scripts/package-graph-exceptions.json', 'utf8'),
   );
   const keys = Object.keys(current.exceptions);
-  const base = committedBaseline(current, gitAt(process.cwd()), process.env);
+  const base = committedBaseline(gitAt(process.cwd()), process.env);
   assert.deepEqual(checkExceptions(keys, current, base), []);
   const changed = structuredClone(current);
   delete changed.exceptions[keys[0]];
@@ -295,42 +295,27 @@ test('resolves an explicit base, origin/dev merge base or local HEAD and guards 
     return git('rev-parse', 'HEAD');
   }
   const first = commit('initial');
-  const digest = createHash('sha256')
-    .update(JSON.stringify([ab]))
-    .digest('hex');
-  assert.deepEqual(committedBaseline(baseline, git, {}, digest), baseline);
-  assert.throws(
-    () => committedBaseline(empty, git, {}, digest),
-    /Unrecognized/,
-  );
+  assert.throws(() => committedBaseline(git, {}), /Missing .*exceptions.json/);
   const pr = { GITHUB_EVENT_NAME: 'pull_request' };
-  assert.throws(() => committedBaseline(baseline, git, pr), /differ from HEAD/);
+  assert.throws(() => committedBaseline(git, pr), /differ from HEAD/);
   fs.mkdirSync(path.join(dir, 'scripts'));
   const save = (data) =>
     fs.writeFileSync(path.join(dir, exceptionsPath), JSON.stringify(data));
   save(baseline);
   const base = commit('baseline');
-  assert.deepEqual(committedBaseline(empty, git, {}), baseline);
+  assert.deepEqual(committedBaseline(git, {}), baseline);
   git('update-ref', 'refs/remotes/origin/dev', base);
   save(empty);
   const head = commit('reduce');
-  assert.deepEqual(committedBaseline(empty, git, pr), baseline);
-  assert.deepEqual(
-    committedBaseline(empty, git, { PACKAGE_GRAPH_BASE: head }),
-    empty,
-  );
+  assert.deepEqual(committedBaseline(git, pr), baseline);
+  assert.deepEqual(committedBaseline(git, { PACKAGE_GRAPH_BASE: head }), empty);
   assert.throws(
-    () => committedBaseline(empty, git, { ...pr, PACKAGE_GRAPH_BASE: head }),
+    () => committedBaseline(git, { ...pr, PACKAGE_GRAPH_BASE: head }),
     /differ from HEAD/,
   );
-  assert.deepEqual(
-    committedBaseline(
-      baseline,
-      git,
-      { ...pr, PACKAGE_GRAPH_BASE: first },
-      digest,
-    ),
-    baseline,
+  assert.throws(
+    () => committedBaseline(git, { ...pr, PACKAGE_GRAPH_BASE: first }),
+    /Missing .*exceptions.json/,
   );
 });
 
@@ -385,4 +370,142 @@ test('follows sibling deep stars through built exports and preserves third-party
     "export * from './missing.js';",
   );
   assert.throws(() => snapshotExports(dirs), /Unresolved star export/);
+});
+
+test('resolves bare baseUrl imports across source files and runtime forms', (t) => {
+  const refs = scan(
+    t,
+    `import 'b/src/index.js';
+     export { run } from 'b/src/index.js';
+     import('b/src/index.js');
+     require('b/src/index.js');
+     import alias = require('b/src/index.js'); alias.run();
+     import 'a/src/local.js';
+     import 'external';`,
+    "import 'a/src/index.js';",
+    {
+      'tsconfig.json': {
+        compilerOptions: { baseUrl: '.', module: 'NodeNext', target: 'ESNext' },
+      },
+      'a/package.json': { name: a },
+      'a/src/local.ts': 'export {}',
+      'node_modules/external/index.d.ts': 'export {}',
+    },
+  );
+  const graph = summarize(refs);
+  assert.equal(graph.imports, 6);
+  assert.deepEqual(graph.cycles, [[a, b]]);
+  assert.deepEqual(graph.violations, [
+    `cycle ${ab}`,
+    `cycle ${ba}`,
+    `undeclared ${ab}`,
+  ]);
+  assert.ok(refs.every((ref) => ref.runtime));
+});
+
+test('maps exact and wildcard aliases to the owning workspace, including erased types', (t) => {
+  const refs = scan(
+    t,
+    `import type { T } from 'nestjs-yalc';
+     export type { U } from 'nestjs-yalc/deep.js';
+     export type Pair = [T, import('nestjs-yalc').T];`,
+    "import 'a/src/index.js';",
+    {
+      'tsconfig.json': {
+        compilerOptions: {
+          baseUrl: '.',
+          module: 'NodeNext',
+          target: 'ESNext',
+          paths: {
+            'nestjs-yalc': ['./b/src/index.d.ts'],
+            'nestjs-yalc/*': ['./b/src/*'],
+          },
+        },
+      },
+      'a/package.json': { name: a },
+      'b/src/index.d.ts': 'export type T = number;',
+      'b/src/deep.ts': 'export type U = number;',
+      'a/src/unit.spec.ts': "require('nestjs-yalc/deep.js');",
+    },
+  );
+  const { production, tests } = graphReport(refs, empty);
+  assert.equal(production.imports, 4);
+  assert.deepEqual(production.typeOnly, [ab]);
+  assert.deepEqual(production.violations, [`undeclared ${ab}`]);
+  assert.deepEqual(tests.runtime, [ab]);
+});
+
+test('includes source directories named dist and var but omits generated workspace output', (t) => {
+  const refs = scan(t, '', '', {
+    'a/src/dist/value.ts': "import '@nestjs-yalc/c';",
+    'a/src/var/value.ts': "import '@nestjs-yalc/d';",
+    'a/dist/generated.js': "import '@nestjs-yalc/e';",
+    'a/var/generated.js': "import '@nestjs-yalc/f';",
+    'a/src/node_modules/other/index.ts': "import '@nestjs-yalc/g';",
+  });
+  assert.deepEqual(summarize(refs).runtime, [
+    `${a} -> @nestjs-yalc/c`,
+    `${a} -> @nestjs-yalc/d`,
+  ]);
+});
+
+test('omits test-only deep paths while preserving production lookalikes', (t) => {
+  const dir = fixture(t, {
+    'package.json': {
+      name: a,
+      type: 'module',
+      types: './index.d.ts',
+      exports: {
+        '.': './index.js',
+        './*': './src/*',
+        './fixtures/example': './src/fixtures/example.js',
+        './example': './src/fixtures/example.js',
+      },
+    },
+    'index.js': 'export {};',
+    'index.d.ts': 'export {};',
+    'src/__tests__/example.js': '',
+    'src/fixtures/example.js': '',
+    'src/__fixtures__/data.json': '',
+    'src/nested/service.spec.d.ts': '',
+    'src/service.test.js.map': '',
+    'src/test/service.js': '',
+    'src/fixtures-helper.js': '',
+    'src/service.testing.js': '',
+  });
+  assert.deepEqual(snapshotExports([dir])[a].paths, [
+    './fixtures-helper.js',
+    './service.testing.js',
+    './test/service.js',
+  ]);
+});
+
+test('ESM resolution keeps an installed dependency distinct from a built workspace of the same basename', (t) => {
+  const refs = scan(t, "import 'b'; import 'b/src/index';", '', {
+    'tsconfig.json': {
+      compilerOptions: {
+        baseUrl: '.',
+        module: 'NodeNext',
+        moduleResolution: 'NodeNext',
+        target: 'ESNext',
+      },
+    },
+    'a/package.json': { name: a, type: 'module' },
+    'b/package.json': { name: b, type: 'module', types: './dist/index.d.ts' },
+    'b/dist/index.d.ts': 'export {}',
+    'node_modules/b/package.json': { name: 'b', types: './index.d.ts' },
+    'node_modules/b/index.d.ts': 'export {}',
+  });
+  assert.deepEqual(
+    refs.map((ref) => ref.specifier),
+    ['b/src/index'],
+  );
+});
+
+test('requires Node 24 for the graph CLI', () => {
+  assert.throws(
+    () => requireGraphRuntime('20.20.2'),
+    /Node.js 24 or later.*20.20.2/,
+  );
+  assert.doesNotThrow(() => requireGraphRuntime('24.0.0'));
 });

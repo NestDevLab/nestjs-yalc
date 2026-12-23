@@ -770,9 +770,6 @@
       "yalcPlainToInstance"
     ],
     "paths": [
-      "./__tests__/fixtures/graphql-input-types.d.ts",
-      "./__tests__/fixtures/graphql-input-types.js",
-      "./__tests__/fixtures/graphql-input-types.js.map",
       "./api-graphql/crud-gen-args-gql.decorator.d.ts",
       "./api-graphql/crud-gen-args-gql.decorator.js",
       "./api-graphql/crud-gen-args-gql.decorator.js.map",

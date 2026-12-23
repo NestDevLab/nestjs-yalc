@@ -17,8 +17,8 @@ Layer assignments describe the direction for refactoring.
 
 ## Run locally
 
-Use Node 24 and the locked dependencies. Both `npm run ci:checks` and the
-libs workflow run the following checks after the build.
+Use Node 24 and the locked dependencies. The graph CLI fails on older runtimes.
+Both `npm run ci:checks` and the libs workflow run these checks after the build.
 
 ```sh
 npm run build
@@ -27,7 +27,15 @@ npm run check:package-graph
 ```
 
 The scanner reads each workspace's source, including nested workspaces,
-literal dynamic imports and requires, re-exports and deep paths. It uses
+literal dynamic imports and requires, re-exports and deep paths. Directories
+named `dist` or `var` inside `src` can contain application source, so the
+scanner includes them. It skips workspace-level build output and dependencies.
+
+TypeScript resolves bare imports through `baseUrl` and `paths`, including
+`nestjs-yalc` and its subpaths. If the file belongs to another workspace,
+the scanner checks declarations and cycles using that workspace's package
+name. ESM resolution takes precedence so a built workspace directory does
+not shadow an installed package with the same name. The scanner uses
 TypeScript's isolated emit with the repository compiler options to see which
 imports survive, including uses in decorator metadata. A package pair is
 runtime if any import survives. Only runtime edges form cycles. Both kinds
@@ -59,22 +67,19 @@ The checker rejects stale entries, missing reasons, unapproved violations,
 and new keys, including same-count replacements. CI reads
 the committed list from the pull request base or pre-push commit via
 `PACKAGE_GRAPH_BASE`. Locally it uses the merge base with `origin/dev`,
-falling back to `HEAD` when the remote branch is absent. A base predating
-the list accepts only the original set of keys pinned by its digest.
-Pull requests fail if the resolved base is HEAD.
-
-**Bootstrap follow-up.** Once this PR has merged and `dev` contains
-`scripts/package-graph-exceptions.json`, remove the pinned digest and
-bootstrap fallback from `scripts/package-graph-baseline.mjs`. Make a missing
-exception file in the selected base a hard failure and update the regression
-test to require that failure.
+falling back to `HEAD` when the remote branch is absent. The selected base
+must contain the exception list. Pull requests also fail if the resolved
+base is HEAD.
 
 ## Export compatibility
 
 `test/fixtures/package-exports.json` records sorted runtime and declaration
 names at each built package root. The checker expands explicit and wildcard
 subpaths from the distribution, including CrudGen's `./*`, and checks Node
-resolution and file existence. Removal of a name, subpath or package fails.
+resolution and file existence. The deep path list excludes test and mock
+directories, fixture directories and `*.spec.*` and `*.test.*` files, including
+their declarations and source maps. This does not change archive contents
+or exclude root exports. Removal of a tracked name, subpath or package fails.
 Sibling re-exports resolve through built package maps. Unresolved local
 stars fail in either mode. A third-party star appears as `* from 'module'`
 because its names belong to an external distribution. This check compares
