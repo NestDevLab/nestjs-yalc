@@ -48,6 +48,12 @@
     "description": ""
   },
   {
+    "name": "@nestjs-yalc/sql",
+    "shortName": "sql",
+    "npmUrl": "https://www.npmjs.com/package/@nestjs-yalc/sql",
+    "description": "Transactions and recoverable migrations with an optional PostgreSQL dialect"
+  },
+  {
     "name": "@nestjs-yalc/errors",
     "shortName": "errors",
     "npmUrl": "https://www.npmjs.com/package/@nestjs-yalc/errors",

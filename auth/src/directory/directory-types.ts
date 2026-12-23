@@ -1,3 +1,10 @@
+import type { TransactionOutcome as SqlOutcome } from '@nestjs-yalc/sql';
+
+// Directory stores may omit driver diagnostics from their public outcome.
+type DirectoryOutcome<T> = T extends { error: infer E }
+  ? Omit<T, 'error'> & { error?: E }
+  : T;
+export type TransactionOutcome<T> = DirectoryOutcome<SqlOutcome<T>>;
 /** Exact verified identity; provider routing is independently host configured. */
 export interface Identity {
   issuer: string;
@@ -116,10 +123,6 @@ export interface DirectoryTx {
   insertEvent(row: EventRow): Promise<boolean>;
   acknowledgeEvent(eventId: string): Promise<boolean>;
 }
-export type TransactionOutcome<T> =
-  | { status: 'committed'; value: T }
-  | { status: 'confirmed_abort' }
-  | { status: 'unknown' };
 export interface DirectoryStore {
   transaction<T>(
     namespace: string,

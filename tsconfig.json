@@ -61,6 +61,8 @@
       "@nestjs-yalc/crud-gen/*": [
         "./crud-gen/src/*"
       ],
+      "@nestjs-yalc/sql": ["./sql/src/index.ts"],
+      "@nestjs-yalc/sql/*": ["./sql/src/*/index.ts"],
       "@nestjs-yalc/database": [
         "./database/src/index.ts"
       ],

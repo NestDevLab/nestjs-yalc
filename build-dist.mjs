@@ -196,7 +196,8 @@ for (const workspace of packages) {
     );
     fs.writeFileSync(
       path.join(frameworkSrcDir, 'index.d.ts'),
-      `${dtsExports}\n`,
+      // Preserve the framework's existing directory outcome alongside the stricter SQL entry.
+      `${dtsExports}\nexport type { TransactionOutcome } from '@nestjs-yalc/auth';\n`,
       'utf8',
     );
   }
