@@ -97,10 +97,10 @@ export interface DirectoryTx {
   getAccountRevision(accountId: string): Promise<number | null>;
   getCommand(commandId: string): Promise<CommandRow | null>;
   getConsent(consentId: string): Promise<ConsentRow | null>;
-  countRows(): Promise<number>;
+  countRows(ceiling?: number): Promise<number>;
   countLinks(accountId: string): Promise<number>;
   countCommands(accountId: string): Promise<number>;
-  countPendingEvents(): Promise<number>;
+  countPendingEvents(ceiling?: number): Promise<number>;
   insertIdentity(row: IdentityRow): Promise<boolean>;
   updateIdentity(
     expectedGeneration: number,
@@ -121,6 +121,9 @@ export type TransactionOutcome<T> =
   | { status: 'confirmed_abort' }
   | { status: 'unknown' };
 export interface DirectoryStore {
+  readonly supportsRetention?: true;
+  readonly uncertaintyScope?: 'account';
+  readonly replayWindowMs?: number;
   transaction<T>(
     namespace: string,
     work: (tx: DirectoryTx) => Promise<T>,
@@ -129,12 +132,12 @@ export interface DirectoryStore {
 export interface DirectoryLimits {
   maxFreshProofAgeMs: number;
   maxLinksPerAccount: number;
-  maxCommandReceiptsPerAccount: number;
-  maxPendingEvents: number;
+  maxCommandReceiptsPerAccount: number | null;
+  maxPendingEvents: number | null;
   maxRecordBytes: number;
   maxConcurrentCommands: number;
   replayWindowMs: number;
-  maxRowsPerNamespace: number;
+  maxRowsPerNamespace: number | null;
 }
 export interface Quote {
   quoteId: string;

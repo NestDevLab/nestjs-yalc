@@ -7,6 +7,7 @@ export type AuthErrorCode =
   | 'session_expired'
   | 'csrf_denied'
   | 'session_reused'
+  | 'storage_busy'
   | 'storage_unavailable'
   | 'credential_collision';
 
@@ -19,6 +20,7 @@ const codes: ReadonlySet<string> = new Set([
   'session_expired',
   'csrf_denied',
   'session_reused',
+  'storage_busy',
   'storage_unavailable',
   'credential_collision',
 ]);

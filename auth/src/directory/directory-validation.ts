@@ -494,7 +494,7 @@ export function config(raw: DirectoryOptions): DirectoryOptions {
     ],
     code,
   );
-  const ceilings: DirectoryLimits = {
+  const ceilings: Record<keyof DirectoryLimits, number> = {
     maxFreshProofAgeMs: 900000,
     maxLinksPerAccount: 32,
     maxCommandReceiptsPerAccount: 4096,
@@ -504,36 +504,50 @@ export function config(raw: DirectoryOptions): DirectoryOptions {
     replayWindowMs: 2592000000,
     maxRowsPerNamespace: 1000000,
   };
+  const property = (owner: unknown, key: string) => {
+    try {
+      check(owner !== null && typeof owner === 'object', code);
+      return Object.getOwnPropertyDescriptor(owner, key)?.value;
+    } catch (error) {
+      if (isDirectoryError(error)) throw error;
+      return fail(code);
+    }
+  };
+  const supportsRetention =
+    property(value.directoryStore, 'supportsRetention') === true;
   const limits = record<DirectoryLimits>(
     value.limits,
     Object.fromEntries(
       Object.entries(ceilings).map(([key, max]) => [
         key,
-        (item: unknown) => integer(item, code, 1, max),
+        (item: unknown) =>
+          item === null &&
+          supportsRetention &&
+          [
+            'maxRowsPerNamespace',
+            'maxPendingEvents',
+            'maxCommandReceiptsPerAccount',
+          ].includes(key)
+            ? null
+            : integer(item, code, 1, max),
       ]),
     ),
     code,
   );
-  integer(limits.maxRowsPerNamespace * limits.maxRecordBytes, code);
+  if (limits.maxRowsPerNamespace !== null)
+    integer(limits.maxRowsPerNamespace * limits.maxRecordBytes, code);
+  const boundWindow = property(value.directoryStore, 'replayWindowMs');
+  check(
+    boundWindow === undefined || boundWindow === limits.replayWindowMs,
+    code,
+  );
   const callable = (
     owner: unknown,
     key: string,
   ): ((...args: never[]) => unknown) => {
-    try {
-      check(owner !== null && typeof owner === 'object', code);
-      const descriptor = Object.getOwnPropertyDescriptor(owner, key);
-      check(
-        descriptor &&
-          'value' in descriptor &&
-          typeof descriptor.value === 'function',
-        code,
-      );
-      const method = descriptor!.value as (...args: never[]) => unknown;
-      return (...args: never[]) => Reflect.apply(method, owner, args);
-    } catch (error) {
-      if (isDirectoryError(error)) throw error;
-      return fail(code);
-    }
+    const method = property(owner, key);
+    check(typeof method === 'function', code);
+    return (...args: never[]) => Reflect.apply(method, owner, args);
   };
   const functions = [
     'verifyProof',
@@ -563,6 +577,7 @@ export function config(raw: DirectoryOptions): DirectoryOptions {
     capacity,
     directoryStore: {
       transaction: callable(value.directoryStore, 'transaction'),
+      uncertaintyScope: property(value.directoryStore, 'uncertaintyScope'),
     },
   } as unknown as DirectoryOptions;
 }

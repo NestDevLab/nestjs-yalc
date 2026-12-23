@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto';
-import { fail, isDirectoryError } from './directory-errors.js';
+import {
+  fail,
+  isDirectoryError,
+  refusedAdmission,
+} from './directory-errors.js';
 import type { DirectoryErrorCode } from './directory-errors.js';
 import * as v from './directory-validation.js';
 import type {
@@ -72,6 +76,17 @@ export function createIdentityDirectory(
   const settings = v.config(options);
   const { namespace, limits } = settings;
   let fenced = false;
+  const scoped = settings.directoryStore.uncertaintyScope === 'account';
+  const uncertain = new Map<string, Map<string, number>>();
+  const hold = (accountId: string, commandId: string, deadline: number) => {
+    if (!scoped) {
+      fenced = true;
+      return;
+    }
+    const pending = uncertain.get(accountId) ?? new Map<string, number>();
+    pending.set(commandId, deadline);
+    uncertain.set(accountId, pending);
+  };
   let lastTime = 0;
   let concurrent = 0;
   const confirmedAborts = new WeakSet<object>();
@@ -105,49 +120,51 @@ export function createIdentityDirectory(
     let expected: T;
     let callbackError: unknown;
     let raw: unknown;
-    try {
-      raw = await settings.directoryStore.transaction(
-        namespace,
-        async (rawTx) => {
-          try {
-            v.check(!invoked, 'storage_unavailable');
-            invoked = true;
-            const descriptors = Object.getOwnPropertyDescriptors(rawTx);
-            const tx = Object.fromEntries(
-              txKeys.map((key) => {
-                const descriptor = descriptors[key];
-                v.check(
-                  descriptor &&
-                    'value' in descriptor &&
-                    typeof descriptor.value === 'function',
+    const callback = async (rawTx: DirectoryTx) => {
+      try {
+        v.check(!invoked, 'storage_unavailable');
+        invoked = true;
+        const descriptors = Object.getOwnPropertyDescriptors(rawTx);
+        const tx = Object.fromEntries(
+          txKeys.map((key) => {
+            const descriptor = descriptors[key];
+            v.check(
+              descriptor &&
+                'value' in descriptor &&
+                typeof descriptor.value === 'function',
+              'storage_unavailable',
+            );
+            const method = descriptor.value as (
+              ...args: unknown[]
+            ) => Promise<unknown>;
+            return [
+              key,
+              (...args: unknown[]) =>
+                port(
+                  () => Reflect.apply(method, rawTx, args),
                   'storage_unavailable',
-                );
-                const method = descriptor.value as (
-                  ...args: unknown[]
-                ) => Promise<unknown>;
-                return [
-                  key,
-                  (...args: unknown[]) =>
-                    port(
-                      () => Reflect.apply(method, rawTx, args),
-                      'storage_unavailable',
-                    ),
-                ];
-              }),
-            ) as unknown as DirectoryTx;
-            expected = await work(tx);
-            completed = true;
-            // Return a different snapshot so adapter mutation cannot change our evidence.
-            return v.snapshot(expected, 'storage_unavailable') as T;
-          } catch (error) {
-            failed = true;
-            callbackError = error;
-            throw error;
-          }
-        },
-      );
-    } catch {
-      fenced = true;
+                ),
+            ];
+          }),
+        ) as unknown as DirectoryTx;
+        expected = await work(tx);
+        completed = true;
+        // Return a different snapshot so adapter mutation cannot change our evidence.
+        return v.snapshot(expected, 'storage_unavailable') as T;
+      } catch (error) {
+        failed = true;
+        callbackError = error;
+        throw error;
+      }
+    };
+    try {
+      raw = await settings.directoryStore.transaction(namespace, callback);
+    } catch (error) {
+      if (!invoked && refusedAdmission(error, callback)) {
+        confirmedAborts.add(error);
+        throw error;
+      }
+      if (!scoped) fenced = true;
       return fail('commit_unknown');
     }
     try {
@@ -183,7 +200,7 @@ export function createIdentityDirectory(
       return expected!;
     } catch (error) {
       if (isDirectoryError(error) && confirmedAborts.has(error)) throw error;
-      fenced = true;
+      if (!scoped) fenced = true;
       return fail('commit_unknown');
     }
   };
@@ -485,6 +502,8 @@ export function createIdentityDirectory(
       await actorRow(tx, intent.actor);
     }
     const receipt = await storedCommand(tx, intent.horizon.commandId);
+    // Both preflights may have waited on a command key while retention ran.
+    v.horizon(intent.horizon.commandId, time(), limits.replayWindowMs);
     if (receipt) {
       assertReceipt(receipt, intent);
       return { target: null, revision: null, receipt, links: [] };
@@ -516,25 +535,39 @@ export function createIdentityDirectory(
       v.check(parsed.consentId === intent.consentId, 'storage_unavailable');
       fail('consent_denied');
     }
-    const count = v.integer(await tx.countRows(), 'storage_unavailable');
+    const count =
+      limits.maxRowsPerNamespace === null
+        ? 0
+        : v.integer(
+            await tx.countRows(limits.maxRowsPerNamespace),
+            'storage_unavailable',
+          );
     const linkCount = v.integer(
       await tx.countLinks(intent.accountId),
       'storage_unavailable',
     );
-    const commands = v.integer(
-      await tx.countCommands(intent.accountId),
-      'storage_unavailable',
-    );
-    const pending = v.integer(
-      await tx.countPendingEvents(),
-      'storage_unavailable',
-    );
+    const commands =
+      limits.maxCommandReceiptsPerAccount === null
+        ? 0
+        : v.integer(
+            await tx.countCommands(intent.accountId),
+            'storage_unavailable',
+          );
+    const pending =
+      limits.maxPendingEvents === null
+        ? 0
+        : v.integer(
+            await tx.countPendingEvents(limits.maxPendingEvents),
+            'storage_unavailable',
+          );
     v.check(
-      count <= limits.maxRowsPerNamespace - 5 &&
+      (limits.maxRowsPerNamespace === null ||
+        count <= limits.maxRowsPerNamespace - 5) &&
         linkCount <= limits.maxLinksPerAccount &&
         (target !== null || linkCount < limits.maxLinksPerAccount) &&
-        commands < limits.maxCommandReceiptsPerAccount &&
-        pending < limits.maxPendingEvents,
+        (limits.maxCommandReceiptsPerAccount === null ||
+          commands < limits.maxCommandReceiptsPerAccount) &&
+        (limits.maxPendingEvents === null || pending < limits.maxPendingEvents),
       'capacity_exceeded',
     );
     return {
@@ -577,15 +610,23 @@ export function createIdentityDirectory(
     try {
       await terminal('settle', receipt.reservationId, receipt.commandId);
     } catch {
-      fenced = true;
+      hold(receipt.accountId, receipt.commandId, receipt.expiresAt);
       return fail('commit_unknown');
     }
+    uncertain.get(receipt.accountId)?.delete(receipt.commandId);
     return { ...receipt.result, replay: true };
   };
   const mutate = async (
     intent: Intent,
     recheck: () => Promise<void>,
   ): Promise<CommandResult> => {
+    const currentTime = time();
+    for (const [id, pending] of uncertain) {
+      for (const [command, deadline] of pending)
+        if (currentTime >= deadline) pending.delete(command);
+      if (!pending.size) uncertain.delete(id);
+    }
+    v.check(!uncertain.has(intent.accountId), 'commit_unknown');
     const plan = await atomic((tx) => preflight(tx, intent));
     if (plan.receipt) return replay(plan.receipt);
     if (intent.action === 'unlink') {
@@ -746,7 +787,7 @@ export function createIdentityDirectory(
     try {
       committed = await atomic(async (tx) => {
         if (checkError) throw checkError;
-        v.check(!fenced, 'commit_unknown');
+        v.check(!fenced && !uncertain.has(intent.accountId), 'commit_unknown');
         const current = await preflight(tx, intent);
         if (current.receipt) {
           v.check(
@@ -787,7 +828,7 @@ export function createIdentityDirectory(
         return { ...result };
       });
     } catch (error) {
-      // Only an explicit confirmed_abort reaches this branch without commit_unknown.
+      // A refused request never started. Admitted requests require confirmed_abort.
       if (isDirectoryError(error) && confirmedAborts.has(error)) {
         try {
           await terminal(
@@ -796,12 +837,16 @@ export function createIdentityDirectory(
             intent.horizon.commandId,
           );
         } catch {
-          fenced = true;
+          hold(
+            intent.accountId,
+            intent.horizon.commandId,
+            intent.horizon.deadline,
+          );
           return fail('commit_unknown');
         }
         throw error;
       }
-      fenced = true;
+      hold(intent.accountId, intent.horizon.commandId, intent.horizon.deadline);
       return fail('commit_unknown');
     }
     try {
@@ -811,7 +856,7 @@ export function createIdentityDirectory(
         intent.horizon.commandId,
       );
     } catch {
-      fenced = true;
+      hold(intent.accountId, intent.horizon.commandId, intent.horizon.deadline);
       return fail('commit_unknown');
     }
     return committed;
@@ -1051,6 +1096,7 @@ export function createIdentityDirectory(
       }
       const receipt = await atomic(async (tx) => {
         const found = await storedCommand(tx, horizon.commandId);
+        v.horizon(horizon.commandId, time(), limits.replayWindowMs);
         if (found) {
           v.check(
             found.accountId === accountId &&
