@@ -9,6 +9,8 @@
 
 ## Error handling and logging
 
+- Cores raise YalcDomainError; only Nest adapters map it through YalcEventService.
+
 - Prefer using `YalcEventService` from `@nestjs-yalc/event-manager` (and the underlying `@nestjs-yalc/errors` library) for application-level errors instead of throwing raw Nest `HttpException` instances or using `console` directly.
 - When you need to log and return an HTTP-aware error, use the HTTP helpers on `YalcEventService` (for example `errorBadRequest`, `errorNotFound`, or `errorHttp`) so that:
   - logging level is derived from the HTTP status code,

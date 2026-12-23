@@ -35,3 +35,9 @@ throw new BadRequestError('user.invalidEmail', {
   https://github.com/NestDevLab/nestjs-yalc/blob/dev/docs/error-handling.md
 - DefaultError library:
   https://github.com/NestDevLab/nestjs-yalc/blob/dev/docs/errors.md
+
+## Domain errors
+
+`@nestjs-yalc/errors/domain` re-exports `YalcDomainError` and `isYalcDomainError`
+from `@nestjs-yalc/interfaces/domain-error` without loading the HTTP error classes.
+Map known codes to HTTP errors through `YalcEventService` at the Nest boundary.
