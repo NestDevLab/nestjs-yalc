@@ -10,9 +10,20 @@
 - Documentation discipline: whenever you add or change meaningful behavior, update existing docs or create new ones that reflect the change (usage, rationale, examples) before handing off.
 - Language: write everything in English (code, comments, docs, commit messages, etc.); use non-English only for domain-specific names that cannot be translated.
 
+## Use the framework itself
+
+Follow [Use the framework itself](docs/engineering-principles.md#use-the-framework-itself) in applications and inside the framework.
+
+- Use `YalcEventService` for logging, errors and events through `@nestjs-yalc/event-manager` with `@nestjs-yalc/logger`. Use `@nestjs-yalc/errors` for typed errors. Do not use `console`, a parallel logger or event bus, or raw Nest exceptions.
+- Use `crud-gen` for resource APIs, including CRUD and lists in REST and GraphQL from one model.
+- Use one operation key and shared schemas for business actions, following [API naming conventions](docs/api-naming-conventions.md).
+- Use `api-strategy` tokens for local or remote calls and events between modules.
+- Use `database` for database access, migrations and transactions.
+- Use `auth` for sessions and identities and `authorization` for permissions once [#178](https://github.com/NestDevLab/nestjs-yalc/pull/178) lands. Until then, use the `auth` authorization port.
+- Use `reactive-yalc` for reusable React interfaces.
+
 ## Error handling and logging
 
-- Prefer using `YalcEventService` from `@nestjs-yalc/event-manager` (and the underlying `@nestjs-yalc/errors` library) for application-level errors instead of throwing raw Nest `HttpException` instances or using `console` directly.
 - When you need to log and return an HTTP-aware error, use the HTTP helpers on `YalcEventService` (for example `errorBadRequest`, `errorNotFound`, or `errorHttp`) so that:
   - logging level is derived from the HTTP status code,
   - a structured event payload is emitted,

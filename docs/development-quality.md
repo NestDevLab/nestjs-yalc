@@ -25,6 +25,8 @@ The reviewer must inspect the code and relevant surrounding contracts. The revie
 - documentation accuracy;
 - migration, deployment, and rollback impact.
 
+Assess [code design](./engineering-principles.md#code-design) and [design patterns](./engineering-principles.md#design-patterns) in context. Report a design finding only when the code becomes harder to understand, change or test. Cite `file:line` and explain the impact. Do not use the tables as a checklist.
+
 Approval is invalidated by a later push. The updated head must be reviewed again. Self-review, checklist-only review, and review of a stale commit do not satisfy this policy.
 
 ## Enforcement
