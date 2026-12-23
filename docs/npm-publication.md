@@ -243,8 +243,8 @@ versions.
 
 ## Publishing order
 
-The helper scripts publish acyclic packages in dependency-first order and treat
-mutually dependent packages as one strongly connected component with stable
+The helper scripts publish acyclic packages in dependency-first order,
+including required workspace peers. They treat mutually dependent packages as one strongly connected component with stable
 lexical order. This keeps the aggregate `@nestjs-yalc/framework` package after
 the individual libraries while representing the framework's existing runtime
 cycles honestly. npm accepts package metadata before every referenced version
