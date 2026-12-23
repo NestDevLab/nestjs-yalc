@@ -279,6 +279,29 @@ test('tag validation passes the exact archives to publication without rebuilding
   );
 });
 
+test('staged entries need no build directory for registry or publish commands', (t) => {
+  const f = fixture(t);
+  const args = ['--only=database', '--stage', f.stage];
+  f.run([...args, '--dry-run']);
+  const data = readFileSync(join(f.stage, 'index.json'));
+  const [entry] = JSON.parse(data);
+  assert.deepEqual(Object.keys(entry).sort(), [
+    'archive',
+    'errors',
+    'pkg',
+    'skipped',
+  ]);
+  f.calls.length = 0;
+  f.run([...args, '--from-stage', hash(data)], []);
+  assert.deepEqual(
+    f.calls.map(([dir, cmd]) => [dir, cmd]),
+    [
+      [undefined, 'view'],
+      [undefined, 'publish'],
+    ],
+  );
+});
+
 test('rejects invalid stage options, swapped plans, wrong identities and changed bytes', (t) => {
   const f = fixture(t);
   for (const options of [

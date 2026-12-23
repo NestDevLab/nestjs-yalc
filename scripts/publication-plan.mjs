@@ -149,10 +149,11 @@ export function publishPackages(args, packages, npm, log, readManifest) {
   const preview = values['dry-run'];
   const expected = values['from-stage'];
   const staged = values.stage !== undefined;
-  if (
-    (staged && (!values.stage.trim() || (!preview && !expected))) ||
-    (expected !== undefined && (!expected || !staged || preview))
-  )
+  const invalidStage =
+    staged && (!values.stage.trim() || (!preview && !expected));
+  const invalidFromStage =
+    expected !== undefined && (!expected || !staged || preview);
+  if (invalidStage || invalidFromStage)
     throw new Error(
       'Use --stage with --dry-run or with --from-stage and a validation digest.',
     );
@@ -160,6 +161,8 @@ export function publishPackages(args, packages, npm, log, readManifest) {
     ? resolve(values.stage)
     : mkdtempSync(join(tmpdir(), 'publication-'));
   try {
+    // Staged entries contain { pkg, errors, archive, skipped } and no build
+    // dir. Registry and publish commands use the caller's working directory.
     if (expected) packages = readStage(destination, expected);
     const selected = selection(list, packages);
     if (staged && !expected) mkdirSync(destination);
