@@ -64,6 +64,17 @@ try {
     },
     overrides: npmOverrides,
   });
+  // The npm consumer already installs the database tarball without optional peers.
+  if (Number(process.versions.node.split('.')[0]) >= 24) {
+    if (fs.existsSync(path.join(npmConsumerDir, 'node_modules', 'pg'))) {
+      throw new Error('Expected the driver-free npm consumer to omit pg');
+    }
+    fs.copyFileSync(
+      path.join(repoRoot, 'scripts', 'check-sql-entries.mjs'),
+      path.join(npmConsumerDir, 'check-sql-entries.mjs'),
+    );
+    run('node', ['check-sql-entries.mjs'], npmConsumerDir);
+  }
   const pnpmInstalledCounts = verifyConsumer({
     name: 'pnpm',
     packageManager: 'pnpm',
