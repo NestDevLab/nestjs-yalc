@@ -18,6 +18,12 @@
     "description": "Provider-independent opaque authentication session core"
   },
   {
+    "name": "@nestjs-yalc/authorization",
+    "shortName": "authorization",
+    "npmUrl": "https://www.npmjs.com/package/@nestjs-yalc/authorization",
+    "description": "Tenant-scoped authorization core"
+  },
+  {
     "name": "@nestjs-yalc/crud-gen",
     "shortName": "crud-gen",
     "npmUrl": "https://www.npmjs.com/package/@nestjs-yalc/crud-gen",

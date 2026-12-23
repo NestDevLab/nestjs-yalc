@@ -176,6 +176,12 @@
       ],
       "@nestjs-yalc/auth/*": [
         "./auth/src/*"
+      ],
+      "@nestjs-yalc/authorization": [
+        "./authorization/src/index.ts"
+      ],
+      "@nestjs-yalc/authorization/*": [
+        "./authorization/src/*"
       ]
     },
     "types": [
