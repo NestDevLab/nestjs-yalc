@@ -1,8 +1,8 @@
-import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import fs from "node:fs";
-import { createRequire } from "node:module";
-import path from "node:path";
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
 
 // Follow npm's actual resolution, including nested versions and workspace links.
 function closure(root) {
@@ -11,7 +11,7 @@ function closure(root) {
   function visit(file) {
     if (seen.has(file)) return;
     seen.add(file);
-    const pkg = JSON.parse(fs.readFileSync(file, "utf8"));
+    const pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
     names.push(pkg.name);
     const peers = Object.keys(pkg.peerDependencies ?? {}).filter(
       (name) => !pkg.peerDependenciesMeta?.[name]?.optional,
@@ -21,42 +21,42 @@ function closure(root) {
       ...peers,
     ])) {
       const filePath = createRequire(file)
-        .resolve.paths(name)
-        .map((dir) => path.join(dir, name, "package.json"))
+        .resolve.paths(`${name}/package.json`)
+        .map((dir) => path.join(dir, name, 'package.json'))
         .find((candidate) => fs.existsSync(candidate));
       assert(filePath, `Unresolved dependency of ${pkg.name}: ${name}`);
       visit(fs.realpathSync(filePath));
     }
   }
-  visit(path.resolve(root, "package.json"));
+  visit(path.resolve(root, 'package.json'));
   return names.slice(1);
 }
 
-for (const root of ["interfaces", "errors", "database"]) {
+for (const root of ['interfaces', 'errors', 'database']) {
   const installed = closure(root);
-  console.log(`${root} installed dependency closure: ${installed.length}`);
-  if (root === "interfaces") {
+  console.log(`${root} installed dependency closure: ${new Set(installed).size} names, ${installed.length} installations`);
+  if (root === 'interfaces') {
     assert(
-      installed.every((name) => name === "tslib") && installed.length <= 1,
-      `Unexpected interfaces dependencies: ${installed.join(", ")}`,
+      installed.every((name) => name === 'tslib') && installed.length <= 1,
+      `Unexpected interfaces dependencies: ${installed.join(', ')}`,
     );
   }
 }
 assert.doesNotMatch(
-  fs.readFileSync("interfaces/dist/src/domain-error.d.ts", "utf8"),
+  fs.readFileSync('interfaces/dist/src/domain-error.d.ts', 'utf8'),
   /@nestjs\/common/,
 );
 
-const base = "@nestjs-yalc/interfaces/domain-error";
-for (const entry of [base, "@nestjs-yalc/errors/domain"]) {
+const base = '@nestjs-yalc/interfaces/domain-error';
+for (const entry of [base, '@nestjs-yalc/errors/domain']) {
   const samples = [];
   for (let i = 0; i < 7; i++) {
     const start = performance.now();
     const result = execFileSync(
       process.execPath,
       [
-        "--input-type=module",
-        "-e",
+        '--input-type=module',
+        '-e',
         `
       import { registerHooks } from 'node:module';
       const allowed = new Set([import.meta.resolve('${base}'), import.meta.resolve('${entry}')]);
@@ -75,7 +75,7 @@ for (const entry of [base, "@nestjs-yalc/errors/domain"]) {
       console.log(JSON.stringify({ms, rssMB: after / 1e6, deltaMB: (after - rss) / 1e6, files: loaded.size}));
     `,
       ],
-      { encoding: "utf8" },
+      { encoding: 'utf8' },
     );
     samples.push({ ...JSON.parse(result), wallMs: performance.now() - start });
   }
