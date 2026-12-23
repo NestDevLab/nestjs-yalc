@@ -113,7 +113,7 @@ const getInternalDependencyNames = (pkg, blocks = dependencyBlocks) => {
   );
 };
 
-const getStronglyConnectedComponents = (graph) => {
+export const getStronglyConnectedComponents = (graph) => {
   let nextIndex = 0;
   const componentStack = [];
   const indexByNode = new Map();
@@ -162,7 +162,7 @@ const getStronglyConnectedComponents = (graph) => {
   return components;
 };
 
-const getPackageDependencyName = (specifier) => {
+export const getPackageDependencyName = (specifier) => {
   if (specifier.startsWith('@')) {
     return specifier.split('/').slice(0, 2).join('/');
   }
