@@ -207,33 +207,40 @@ because an unset or unfamiliar environment would enable detailed responses.
 Prefer explicit checks for `development` and `test`.
 
 Production responses contain a message, `extensions.code` and, when available,
-`extensions.path` with field names and list indices. Apollo keeps parse,
-schema-validation and variable messages and omits schema suggestions.
-Treat messages on explicit `GraphQLError` and YALC `GqlError` instances as
-public. Use a GraphQL identifier for a custom code.
+`extensions.path` with field names and list indices. These changes apply to
+the production formatter configured by `AppDependencyFactory`.
+
+**What can break**
+
+- Production GraphQL errors no longer include `extensions.exception` or internal details.
+- In production, every HTTP 4xx exception now gets a code based on its status instead of `INTERNAL_SERVER_ERROR`. HTTP 400 errors, including validation failures, now use `BAD_REQUEST`. Other mappings include 401 → `UNAUTHENTICATED`, 403 → `FORBIDDEN`, 404 → `NOT_FOUND`, 409 → `CONFLICT` and 422 → `BAD_USER_INPUT`.
+- Unexpected failures and HTTP 5xx exceptions now return `Internal server error` instead of the raw message. Domain errors mapped to 5xx keep their safe message and use their own status code, such as `SERVICE_UNAVAILABLE` for 503.
+- GraphQL validation pipe errors now show a summary of the failed constraints instead of `Bad Request Exception`.
+- Production errors no longer include schema suggestions such as “Did you mean ...”.
+- REST validation responses add a `message` string. If a DTO field named `message` fails validation, the entire field map moves under `errors`, including `errors.message`.
+- When GraphQL modules are present, `AppDependencyFactory` now registers a global `APP_FILTER`. If you use custom global filters, check their registration order. It determines which filter handles an exception first.
+
+**Choosing client messages**
+
+Apollo keeps parse, schema-validation and variable messages. Variable
+coercion and user-input errors keep `BAD_USER_INPUT`. Treat messages on
+explicit `GraphQLError` and YALC `GqlError` instances as public. Use a
+GraphQL identifier for a custom code.
 
 For HTTP 4xx exceptions, including `DefaultError` subclasses, provide a
 client-facing response string or a `message` string or string array.
 The formatter joins arrays with commas. The application validation pipe
-keeps structured errors and adds a text summary from constraint messages,
-including nested constraints. When a DTO has a failing field named `message`,
-the structured map moves under `errors` to preserve both entries. Write
-constraint messages for clients and avoid interpolating submitted values.
+includes nested constraints in its summary. Write constraint messages for
+clients and avoid interpolating submitted values.
 
-HTTP 400 exceptions, including validation pipe failures, keep `BAD_REQUEST`.
-Apollo uses `BAD_USER_INPUT` for variable coercion and user-input errors,
-including Nest Apollo's HTTP 422 mapping. HTTP 401 maps to `UNAUTHENTICATED`.
-Other known client statuses use their Nest names, such as `NOT_FOUND` for 404.
+Domain errors keep `YalcDomainError.safeMessage` and use the HTTP status
+returned by `getStatus()` when available. A missing adapter mapping defaults
+to `INTERNAL_SERVER_ERROR`. The domain code stays internal.
 
-Domain errors keep `YalcDomainError.safeMessage` and use the HTTP
-status returned by `getStatus()` when available. A missing adapter mapping
-defaults to `INTERNAL_SERVER_ERROR`. The formatter logs domain errors at
-`error` for statuses of 500 or higher and at `warn` for lower statuses.
-The domain code stays internal. Other unexpected failures use the generic
-message `Internal server error`.
+**Logging**
 
-The production formatter sends client errors to the system logger at
-`warn` and unexpected failures at `error`. It skips errors already logged
-by `DefaultError`. Include both the imports and providers returned by
-`AppDependencyFactory` so Nest forwards resolver exceptions to the formatter
-without a second log entry.
+The production formatter logs client errors at `warn` and unexpected failures
+at `error`. It logs domain errors at `error` for statuses of 500 or higher
+and for missing mappings. It skips errors already logged by `DefaultError`.
+Include both the imports and providers returned by `AppDependencyFactory` so
+Nest forwards resolver exceptions to the formatter without a second log entry.
