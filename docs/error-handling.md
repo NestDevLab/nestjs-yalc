@@ -197,13 +197,37 @@ See [Event helper return values](./event-manager-event.md#return-values).
 
 ## GraphQL responses
 
-`AppDependencyFactory` uses production formatting unless `isDev` or `isTest`
-is enabled. In production, clients receive a message, `extensions.code` and
-the field path in `extensions.path` when available. The formatter accepts
-GraphQL identifier codes and paths made of field names and list indices.
+Install the optional peer `@nestjs-yalc/graphql` when using the GraphQL
+entry. The integration requires it at runtime, along with `graphql`.
 
-Use `YalcDomainError.safeMessage` for domain failures. YALC GraphQL errors
-use their public message. For HTTP 4xx exceptions, set the response to a
-client-facing string or supply a string in its `message` field. Other errors
-use `Internal server error`. The app sends diagnostic details to its system
-logger. Development and test mode keep the existing detailed response.
+`AppDependencyFactory` reads the consuming application's `isDev` and
+`isTest` flags. Either flag enables detailed formatting. Set both to
+`false` in production. Avoid `isDev: process.env.NODE_ENV !== 'production'`
+because an unset or unfamiliar environment would enable detailed responses.
+Prefer explicit checks for `development` and `test`.
+
+Production responses contain a message, `extensions.code` and, when available,
+`extensions.path` with field names and list indices. Apollo keeps parse,
+schema-validation and variable messages and omits schema suggestions.
+Treat messages on explicit `GraphQLError` and YALC `GqlError` instances as
+public. Use a GraphQL identifier for a custom code.
+
+For HTTP 4xx exceptions, including `DefaultError` subclasses, provide a
+client-facing response string or a `message` string or string array.
+The formatter joins arrays with commas. The application validation pipe
+keeps structured errors and adds a text summary from constraint messages,
+including nested constraints. When a DTO has a failing field named `message`,
+the structured map moves under `errors` to preserve both entries. Write
+constraint messages for clients and avoid interpolating submitted values.
+
+Statuses 400 and 422 map to `BAD_USER_INPUT`, 401 to `UNAUTHENTICATED`,
+and other known client statuses to their Nest names, such as `NOT_FOUND`
+for 404. Domain failures expose only `YalcDomainError.safeMessage` and
+use the mapped status when available. An unmapped domain failure uses
+`BAD_USER_INPUT`. Unexpected failures use `Internal server error`.
+
+The production formatter sends client errors to the system logger at
+`warn` and unexpected failures at `error`. It skips errors already logged
+by `DefaultError`. Include both the imports and providers returned by
+`AppDependencyFactory` so Nest forwards resolver exceptions to the formatter
+without a second log entry.

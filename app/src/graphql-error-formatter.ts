@@ -1,5 +1,6 @@
 import { inspect } from 'node:util';
-import { HttpException, Logger } from '@nestjs/common';
+import { HttpException, HttpStatus, Logger } from '@nestjs/common';
+import { isDefaultErrorMixin } from '@nestjs-yalc/errors/default.error.js';
 import { isYalcDomainError } from '@nestjs-yalc/interfaces/domain-error';
 import { GqlError } from '@nestjs-yalc/graphql/plugins/gql.error.js';
 import { GraphQLError, type GraphQLFormattedError } from 'graphql';
@@ -7,22 +8,63 @@ import type { IServiceConf } from './conf.type.js';
 
 const graphQLName = /^[_a-zA-Z][_a-zA-Z0-9]*$/;
 
-function publicMessage(error: unknown): string | undefined {
-  if (isYalcDomainError(error)) return error.safeMessage;
-  if (error instanceof GqlError) return error.message;
-  if (error instanceof HttpException) {
-    const status = error.getStatus();
-    if (status < 400 || status >= 500) return undefined;
-    const response = error.getResponse();
-    if (typeof response === 'string') return response;
-    if (
-      !(response instanceof Error) &&
-      'message' in response &&
-      typeof response.message === 'string'
-    )
-      return response.message;
+const requestCodes = new Set<unknown>([
+  'GRAPHQL_PARSE_FAILED',
+  'GRAPHQL_VALIDATION_FAILED',
+  'BAD_USER_INPUT',
+]);
+
+// Schema transforms can wrap a resolver exception more than once.
+function originalError(error: unknown) {
+  const seen = new Set<GraphQLError>();
+  while (error instanceof GraphQLError && error.originalError) {
+    if (seen.has(error)) return undefined;
+    seen.add(error);
+    error = error.originalError;
   }
-  return undefined;
+  return error;
+}
+
+function statusCode(status: number) {
+  if (status === 400 || status === 422) return 'BAD_USER_INPUT';
+  if (status === 401) return 'UNAUTHENTICATED';
+  return HttpStatus[status] ?? 'BAD_REQUEST';
+}
+
+function clientResponse(error: unknown, gql?: GraphQLError) {
+  if (isYalcDomainError(error)) {
+    const status =
+      'getStatus' in error && typeof error.getStatus === 'function'
+        ? error.getStatus()
+        : 400;
+    return { message: error.safeMessage, code: statusCode(status) };
+  }
+  if (error instanceof GqlError)
+    return { message: error.message, code: 'BAD_USER_INPUT' };
+  // Apollo's pathless request message includes the variable name and applies
+  // its suggestion policy, even when a scalar raised an ordinary Error.
+  if (gql && !gql.path && requestCodes.has(gql.extensions.code))
+    return { message: gql.message };
+  if (error instanceof GraphQLError) return { message: error.message };
+  if (!(error instanceof HttpException)) return;
+  const status = error.getStatus();
+  if (status < 400 || status >= 500) return;
+  const response = error.getResponse();
+  const message =
+    typeof response === 'string'
+      ? response
+      : !(response instanceof Error) && 'message' in response
+        ? response.message
+        : undefined;
+  const code = statusCode(status);
+  if (typeof message === 'string') return { message, code };
+  if (
+    Array.isArray(message) &&
+    message.length &&
+    message.every((item) => typeof item === 'string')
+  )
+    return { message: message.join(', '), code };
+  return { code, message: undefined };
 }
 
 export function createGraphQLErrorFormatter(
@@ -44,25 +86,33 @@ export function createGraphQLErrorFormatter(
       };
     }
 
-    const original = gql?.originalError ?? error;
+    const original = originalError(error);
     const code = formatted.extensions?.code;
     const path = Array.isArray(formatted.path)
       ? [...formatted.path]
       : undefined;
-    const message = publicMessage(original);
-    // Bootstrap routes Nest's logger to the YALC system logger. Inspect the
-    // resolver error directly so causes survive even with JSON loggers.
-    Logger.error(
-      'GraphQL request failed',
-      inspect(original, { customInspect: false }),
-    );
+    const client = clientResponse(original, gql);
+    const message = client?.message;
+    const fallback = typeof message !== 'string';
+    if (
+      !(
+        original instanceof HttpException &&
+        isDefaultErrorMixin(original) &&
+        original.logger
+      )
+    ) {
+      const detail = inspect(original, { customInspect: false });
+      if (!client) Logger.error('GraphQL request failed', detail);
+      else Logger.warn('GraphQL request rejected', detail);
+    }
     return {
-      message: typeof message === 'string' ? message : 'Internal server error',
+      message: fallback ? 'Internal server error' : message,
       extensions: {
         code:
-          typeof code === 'string' && graphQLName.test(code)
+          client?.code ??
+          (typeof code === 'string' && graphQLName.test(code)
             ? code
-            : 'INTERNAL_SERVER_ERROR',
+            : 'INTERNAL_SERVER_ERROR'),
         path: path?.every((part) =>
           typeof part === 'string'
             ? graphQLName.test(part)

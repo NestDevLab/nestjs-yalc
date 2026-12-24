@@ -2,6 +2,11 @@
 
 import { ImportType } from '@nestjs-yalc/interfaces/nestjs.type.js';
 import { Logger, ModuleMetadata, Provider } from '@nestjs/common';
+import { APP_FILTER } from '@nestjs/core';
+import {
+  formatterLogs,
+  GraphQLExceptionFilter,
+} from './graphql-exception.filter.js';
 import { HttpModule } from '@nestjs/axios';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { GraphQLSchema } from 'graphql';
@@ -164,6 +169,7 @@ export function AppDependencyFactory(
   }
 
   if (gqlModules.length) {
+    providers.push({ provide: APP_FILTER, useClass: GraphQLExceptionFilter });
     imports.push(
       GraphQLModule.forRootAsync<ApolloFederationDriverConfig>({
         driver: ApolloFederationDriver,
@@ -177,6 +183,7 @@ export function AppDependencyFactory(
           const conf = configService.get<IServiceConf>(CURAPP_CONF_ALIAS);
           return {
             autoSchemaFile: true,
+            hideSchemaDetailsFromClientErrors: !conf?.isDev && !conf?.isTest,
             buildSchemaOptions,
             // can cause performance issues (https://docs.nestjs.com/graphql/other-features#execute-enhancers-at-the-field-resolver-level)
             // be careful
@@ -245,6 +252,7 @@ export function AppDependencyFactory(
                 request,
                 response: reply,
                 ...rest,
+                [formatterLogs]: !conf?.isDev && !conf?.isTest,
               };
             },
             plugins: [new GqlComplexityPlugin(), ...gqlPluginList],
