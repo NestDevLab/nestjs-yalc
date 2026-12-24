@@ -14,6 +14,7 @@ import {
   ValidationPipe,
   type INestApplication,
 } from '@nestjs/common';
+import { UserInputError } from '@nestjs/apollo';
 import { ConfigModule } from '@nestjs/config';
 import {
   Args,
@@ -91,6 +92,8 @@ class ExampleResolver {
           logger: { instance: logger, level: 'warn' },
           eventEmitter: false,
         });
+      case 'userInput':
+        throw new UserInputError('Invalid input');
       case 'custom':
         throw new GraphQLError('Choose another name', {
           extensions: { code: 'NAME_TAKEN', detail: 'diagnostic' },
@@ -248,6 +251,7 @@ test.each([
 
 test.each([
   ['logged', 'Record missing', 'NOT_FOUND'],
+  ['userInput', 'Invalid input', 'BAD_USER_INPUT'],
   ['custom', 'Choose another name', 'NAME_TAKEN'],
   ['missing', 'Item missing', 'NOT_FOUND'],
   ['mapped', 'Record missing', 'NOT_FOUND'],
@@ -274,7 +278,7 @@ test.each(['validateContact', 'defaultContact'])(
     );
     expect(error).toEqual({
       message: 'Enter an email, Name too short',
-      extensions: { code: 'BAD_USER_INPUT', path: [field] },
+      extensions: { code: 'BAD_REQUEST', path: [field] },
     });
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(logger.error).not.toHaveBeenCalled();

@@ -26,7 +26,7 @@ function originalError(error: unknown) {
 }
 
 function statusCode(status: number) {
-  if (status === 400 || status === 422) return 'BAD_USER_INPUT';
+  if (status === 422) return 'BAD_USER_INPUT';
   if (status === 401) return 'UNAUTHENTICATED';
   return HttpStatus[status] ?? 'BAD_REQUEST';
 }
@@ -43,8 +43,7 @@ function clientResponse(error: unknown, gql?: GraphQLError) {
       serverError: status >= 500,
     };
   }
-  if (error instanceof GqlError)
-    return { message: error.message, code: 'BAD_USER_INPUT' };
+  if (error instanceof GqlError) return { message: error.message };
   // Apollo's pathless request message includes the variable name and applies
   // its suggestion policy, even when a scalar raised an ordinary Error.
   if (gql && !gql.path && requestCodes.has(gql.extensions.code))

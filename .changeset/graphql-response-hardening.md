@@ -1,16 +1,16 @@
 ---
-"@nestjs-yalc/app": patch
+"@nestjs-yalc/app": minor
 ---
 
-Ship production GraphQL response hardening as a patch. Clients receive a
-public message, a code and an optional field path. Request and validation
-messages remain readable, HTTP client errors use status-specific codes and
-unexpected failures use a generic message. Schema suggestions and diagnostic
-fields are omitted in production. Unmapped domain errors keep their safe
-message and use `INTERNAL_SERVER_ERROR`. Development and test modes keep
-their detailed GraphQL formatting.
+**What can break**
 
-REST validation responses now include a top-level `message` string that
-summarizes the failed constraints. Structured field errors stay at the top
-level unless a DTO field named `message` fails validation. In that case,
-the entire field map moves under `errors`, including `errors.message`.
+- Production GraphQL errors no longer include `extensions.exception` or internal details.
+- Some errors that used to return `INTERNAL_SERVER_ERROR` now return a more specific code, such as `NOT_FOUND`, `CONFLICT` or `SERVICE_UNAVAILABLE`.
+- REST validation responses add a `message` string. If a DTO field named `message` fails validation, the entire field map moves under `errors`, including `errors.message`.
+
+This is a minor release because clients may have relied on details included
+by accident in an undocumented production response. Development and test
+formatting stay unchanged.
+
+HTTP 400 exceptions keep `BAD_REQUEST`. Apollo variable coercion and
+user-input errors keep `BAD_USER_INPUT`.

@@ -56,7 +56,7 @@ test('production returns only the public response and logs the full failure', as
   const result = format(formatted, error);
   expect(result).toStrictEqual({
     message: 'Invalid value',
-    extensions: { code: 'BAD_USER_INPUT', path: ['items', 0, 'id'] },
+    extensions: { code: 'BAD_REQUEST', path: ['items', 0, 'id'] },
   });
   expect(JSON.stringify(result)).not.toMatch(
     /internal|stack|cause|originalError/,
@@ -148,6 +148,13 @@ test.each([
   expect(format(formatted, error).message).toBe(expected);
 });
 
+test('keeps the supplied GraphQL code for a query limit', async () => {
+  const format = await formatter({});
+  const limit = new GqlError('Limit reached', 'internal');
+  const input = { ...formatted, extensions: { code: 'QUERY_LIMIT' } };
+  expect(format(input, limit).extensions?.code).toBe('QUERY_LIMIT');
+});
+
 test('uses constraint text recursively and preserves structured validation fields', () => {
   const field = {
     property: 'input',
@@ -178,9 +185,11 @@ test('maps HTTP and domain statuses without copying diagnostic codes', async () 
   });
   expect(format(formatted, mapped).extensions?.code).toBe('NOT_FOUND');
   for (const [status, code] of [
+    [400, 'BAD_REQUEST'],
     [401, 'UNAUTHENTICATED'],
     [403, 'FORBIDDEN'],
     [409, 'CONFLICT'],
+    [422, 'BAD_USER_INPUT'],
     [429, 'TOO_MANY_REQUESTS'],
     [499, 'BAD_REQUEST'],
   ] as const) {

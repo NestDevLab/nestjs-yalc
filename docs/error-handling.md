@@ -220,9 +220,12 @@ including nested constraints. When a DTO has a failing field named `message`,
 the structured map moves under `errors` to preserve both entries. Write
 constraint messages for clients and avoid interpolating submitted values.
 
-Statuses 400 and 422 map to `BAD_USER_INPUT`, 401 to `UNAUTHENTICATED`,
-and other known client statuses to their Nest names, such as `NOT_FOUND`
-for 404. Domain errors keep `YalcDomainError.safeMessage` and use the HTTP
+HTTP 400 exceptions, including validation pipe failures, keep `BAD_REQUEST`.
+Apollo uses `BAD_USER_INPUT` for variable coercion and user-input errors,
+including Nest Apollo's HTTP 422 mapping. HTTP 401 maps to `UNAUTHENTICATED`.
+Other known client statuses use their Nest names, such as `NOT_FOUND` for 404.
+
+Domain errors keep `YalcDomainError.safeMessage` and use the HTTP
 status returned by `getStatus()` when available. A missing adapter mapping
 defaults to `INTERNAL_SERVER_ERROR`. The formatter logs domain errors at
 `error` for statuses of 500 or higher and at `warn` for lower statuses.
