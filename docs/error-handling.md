@@ -222,9 +222,11 @@ constraint messages for clients and avoid interpolating submitted values.
 
 Statuses 400 and 422 map to `BAD_USER_INPUT`, 401 to `UNAUTHENTICATED`,
 and other known client statuses to their Nest names, such as `NOT_FOUND`
-for 404. Domain failures expose only `YalcDomainError.safeMessage` and
-use the mapped status when available. An unmapped domain failure uses
-`BAD_USER_INPUT`. Unexpected failures use `Internal server error`.
+for 404. Domain errors keep `YalcDomainError.safeMessage` and use the HTTP
+status returned by `getStatus()` when available. If the adapter has no
+mapping, the formatter returns `INTERNAL_SERVER_ERROR` and logs once at
+`error`. The domain code stays internal in both cases. Other unexpected
+failures use the generic message `Internal server error`.
 
 The production formatter sends client errors to the system logger at
 `warn` and unexpected failures at `error`. It skips errors already logged

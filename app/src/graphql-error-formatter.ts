@@ -33,11 +33,10 @@ function statusCode(status: number) {
 
 function clientResponse(error: unknown, gql?: GraphQLError) {
   if (isYalcDomainError(error)) {
-    const status =
-      'getStatus' in error && typeof error.getStatus === 'function'
-        ? error.getStatus()
-        : 400;
-    return { message: error.safeMessage, code: statusCode(status) };
+    const message = error.safeMessage;
+    if ('getStatus' in error && typeof error.getStatus === 'function')
+      return { message, code: statusCode(error.getStatus()) };
+    return { message, code: 'INTERNAL_SERVER_ERROR', missingMapping: true };
   }
   if (error instanceof GqlError)
     return { message: error.message, code: 'BAD_USER_INPUT' };
@@ -102,7 +101,8 @@ export function createGraphQLErrorFormatter(
       )
     ) {
       const detail = inspect(original, { customInspect: false });
-      if (!client) Logger.error('GraphQL request failed', detail);
+      if (!client || client.missingMapping)
+        Logger.error('GraphQL request failed', detail);
       else Logger.warn('GraphQL request rejected', detail);
     }
     return {

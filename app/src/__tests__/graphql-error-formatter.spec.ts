@@ -85,7 +85,7 @@ test.each([{ isDev: true }, { isTest: true }])(
   },
 );
 
-test('direct and wrapped domain errors expose only the safe message', async () => {
+test('direct and wrapped unmapped domain errors keep their safe message', async () => {
   const format = await formatter();
   jest.spyOn(Logger, 'error').mockImplementation(() => {});
   const domain = new YalcDomainError('INTERNAL_CODE', 'Unavailable', {
@@ -99,9 +99,11 @@ test('direct and wrapped domain errors expose only the safe message', async () =
   ]) {
     expect(format(formatted, error)).toStrictEqual({
       message: 'Unavailable',
-      extensions: { code: 'BAD_USER_INPUT', path: ['items', 0, 'id'] },
+      extensions: { code: 'INTERNAL_SERVER_ERROR', path: ['items', 0, 'id'] },
     });
   }
+  expect(Logger.error).toHaveBeenCalledTimes(2);
+  expect(Logger.warn).not.toHaveBeenCalled();
 });
 
 test('production uses a generic fallback for unexpected errors and non-scalar metadata', async () => {

@@ -103,6 +103,13 @@ class ExampleResolver {
           logger: false,
           eventEmitter: false,
         });
+      case 'domainWithStatus':
+        throw Object.assign(
+          new YalcDomainError('RECORD_MISSING', 'Record missing'),
+          {
+            getStatus: () => 404,
+          },
+        );
       case 'domain':
         throw new YalcDomainError('UNAVAILABLE', 'Try again', {
           data: 'diagnostic',
@@ -239,15 +246,16 @@ test.each([
   ['custom', 'Choose another name', 'NAME_TAKEN'],
   ['missing', 'Item missing', 'NOT_FOUND'],
   ['mapped', 'Record missing', 'NOT_FOUND'],
-  ['domain', 'Try again', 'BAD_USER_INPUT'],
+  ['domainWithStatus', 'Record missing', 'NOT_FOUND'],
+  ['domain', 'Try again', 'INTERNAL_SERVER_ERROR'],
   ['type', 'Internal server error', 'INTERNAL_SERVER_ERROR'],
   ['unexpected', 'Internal server error', 'INTERNAL_SERVER_ERROR'],
 ])('formats and logs %s once', async (kind, message, code) => {
   const error = await execute('{ example(kind: "' + kind + '") }');
   expect(error).toEqual({ message, extensions: { code, path: ['example'] } });
-  const fallback = code === 'INTERNAL_SERVER_ERROR';
-  expect(logger.error).toHaveBeenCalledTimes(fallback ? 1 : 0);
-  expect(logger.warn).toHaveBeenCalledTimes(fallback ? 0 : 1);
+  const serverError = code === 'INTERNAL_SERVER_ERROR';
+  expect(logger.error).toHaveBeenCalledTimes(serverError ? 1 : 0);
+  expect(logger.warn).toHaveBeenCalledTimes(serverError ? 0 : 1);
 });
 
 test.each(['validateContact', 'defaultContact'])(
