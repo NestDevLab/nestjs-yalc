@@ -1,11 +1,18 @@
 # NestJS YALC — AI Agent Guide
 
+**Read both `AGENTS.md` and [Engineering principles](docs/engineering-principles.md) before planning a change or changing code.**
+
 - Scope: this file applies when working in `nestjs-yalc`. Run commands from that directory.
-- Runtime: Node 20, ESM (`type: module`, `moduleResolution: NodeNext`, TypeScript strict). Install with `npm ci` (workspaces enabled).
-- Workspaces/packages: app, audit, crud-gen, aws-helpers, data-loader, database, errors, event-manager, field-middleware, graphql, interfaces, jest, logger, types, types-extends, utils; examples in `examples/` (skeleton-app, skeleton-module).
+- Use Node 24 to match CI. The repository has no `.nvmrc` or root `engines` field. Use ESM (`type: module`) and strict TypeScript with `moduleResolution: NodeNext`. Install with `npm ci` (workspaces enabled).
+- The workspaces in [package.json](package.json) are `app`, `audit`, `auth`, `crud-gen`, `api-strategy`, `aws-helpers`, `data-loader`, `database`, `errors`, `event-manager`, `field-middleware`, `graphql`, `health`, `interfaces`, `jest`, `jest/src/config`, `kafka`, `logger`, `observability`, `types`, `types-extends`, `utils`, `examples/omnikernel/module`.
+- Example apps live in `examples/skeleton/app`, `examples/omnikernel/app` and `examples/task/app`.
 - When you need package details, read `docs/README.md` and package READMEs (e.g., `crud-gen/README.md`) before changing code.
 - Documentation discipline: whenever you add or change meaningful behavior, update existing docs or create new ones that reflect the change (usage, rationale, examples) before handing off.
 - Language: write everything in English (code, comments, docs, commit messages, etc.); use non-English only for domain-specific names that cannot be translated.
+
+## Design principles
+
+[Engineering principles](docs/engineering-principles.md) explains the seven principles that reviewers check through the [review contract](.github/review-contract.json). It also lists the YALC component to use for each need.
 
 ## Error handling and logging
 
@@ -19,9 +26,10 @@
 - Before changing error-handling behavior, read `docs/error-handling.md`, `docs/errors.md`, and `docs/event-manager-service.md` to align with the existing patterns.
 
 ## Required commands before handing off
-- Full check: `npm run ci:checks` (runs lint + build + `test:cov` with coverage thresholds).
+- Run `npm run ci:checks` for the full suite. It runs `lint` (with auto-fix), `docs:packages:check`, `build`, `test:package-graph`, `check:package-graph`, `test:crud-gen:local-package`, `test:cov` and `test:e2e` in order.
 - During iteration you may run individually: `npm run lint:no-fix`, `npm run build`, `npm run test:cov`. Use `JEST_WORKERS` to cap workers; coverage reports land in `var/coverage/` (`test:cov:serve` serves them).
-- Jest defaults to 100% coverage (branches/functions/lines/statements) with overrides for `@nestjs-yalc/app`, `@nestjs-yalc/logger`, and `@nestjs-yalc/utils`; skipped projects by default: types, graphql, crud-gen, kafka, jest. `injectGlobals` is false.
+- [Jest](jest.config.ts) defaults to 100% coverage for branches, functions, lines and statements. See `confOverrides` for per-project thresholds.
+- Jest skips `types`, `types-extends`, `graphql`, `kafka` and `jest` by default. It includes `crud-gen` and sets `injectGlobals` to `true`.
 
 ## Mandatory delivery quality
 
@@ -31,7 +39,7 @@
 - Every pull request requires an independent approving review after the latest push. The author and the person who made the latest push cannot satisfy that review.
 - Review the actual diff and affected contracts, not only the pull request description. At minimum assess correctness, failure and concurrency paths, public API compatibility, security and data handling, test strength, documentation, and migration or rollout impact.
 - Resolve every blocking finding and every review conversation, then repeat the review against the updated head. A checklist-only or summary-only review is insufficient.
-- Merge only through the protected `dev` branch after GitHub reports all required checks, approval, and conversation-resolution gates satisfied.
+- Merge only through the protected `dev` branch after GitHub reports every required check, including `independent-review`, successful and all conversations resolved.
 - Record validation and review evidence in the pull request using the repository template.
 
 ## Lint/format/build
@@ -43,7 +51,9 @@
 - Keep generated artefacts out of git; only source/metadata should be committed.
 
 ## CI/CD
-- GitHub Actions `libs.yml` runs lint/build/test on dev/master/PR (Node 20, `npm ci --prefer-offline --no-audit`). PR labels `pr-version-patch/minor` trigger the auto version-bump workflow.
+- On pull requests and pushes to `dev` or `master`, [libs.yml](.github/workflows/libs.yml) runs `lint:no-fix`, `build`, the [package dependency and export checks](docs/package-graph.md) and `test:cov`. [examples.yml](.github/workflows/examples.yml) runs Skeleton, OmniKernel and Task end-to-end tests, plus separate Task RabbitMQ and observability jobs. Both workflows use `npm ci --prefer-offline --no-audit`.
+- [changesets.yml](.github/workflows/changesets.yml) creates or updates the version PR on pushes to `dev` or manual runs.
+- [npm-publish.yml](.github/workflows/npm-publish.yml) runs `ci:checks`, packaging and publishing dry runs, and tarball smoke tests on published releases, manual runs and pushes to `dev` that touch a package manifest, the root lockfile, a changelog or the workflow itself. Publishing requires a published release or a manual run with `publish` enabled.
 
 ## Docs and references
 - Overview: `docs/README.md`

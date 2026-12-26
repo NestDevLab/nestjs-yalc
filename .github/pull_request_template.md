@@ -4,6 +4,16 @@
 
 <!-- One coherent outcome. Link an existing issue or stack when applicable. -->
 
+## yalc reuse
+
+| Component | Used? | Reason and evidence (`file:line`) |
+| --- | --- | --- |
+| | | |
+
+## Consumers verified
+
+<!-- Name the real consumers you checked, including the simplest one. For each, describe how you checked it and what you observed. -->
+
 ## Risk and compatibility
 
 <!-- Cover public API, data, security, concurrency, migration, and rollout impact. Use "none" only after checking. -->
@@ -29,4 +39,4 @@ Add exact commands and final results here.
 
 Reviewer evidence:
 
-<!-- Link the approval and summarize the areas actually reviewed. -->
+<!-- Link the review report. It answers every principle and affected surface in .github/review-contract.json. -->

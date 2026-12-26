@@ -11,6 +11,7 @@ runtime libraries, examples, and repository maintenance notes.
 
 ## Start here
 
+- [Engineering principles](./engineering-principles.md) for anyone planning a change to the framework.
 - [Getting started](./getting-started.md): install from npm or set up the workspace, run the skeleton app, and inspect the copyable resource definition.
 - [Backend blueprint](./backend-blueprint.md): the opinionated playbook for new NestJS-YALC backends.
 - [CrudGen-first composition](./crudgen-first-composition.md): how to keep generated CRUD surfaces while customizing the right layer.

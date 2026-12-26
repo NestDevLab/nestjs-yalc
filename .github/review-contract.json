@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "reviewer_app": {
+    "id": 6039044,
+    "slug": "nestdevlab-review"
+  },
+  "target_branches": [
+    "dev"
+  ],
+  "principles": {
+    "right-solution": "Does Nest, Apollo, a standard tool or yalc already do this? If so, why is there new code?",
+    "one-rule-one-place": "Is the same rule needed or already written elsewhere, such as REST and GraphQL or another package?",
+    "smallest-version": "What can be removed while the problem stays solved? Is every new export used?",
+    "clean-boundaries": "Is the core free of transport and storage, with declared one-way dependencies and small contracts?",
+    "safe-failure": "Does the caller always get an answer without internal details, and the operator always get a log?",
+    "tests-that-prove-it": "Does each promise have a test on what the outside sees that fails if the code breaks? Is every disabled test, lowered threshold or exception declared?",
+    "consumers": "Do compatibility, migration and docs match what the code really does?"
+  },
+  "surfaces": {
+    "rest": {
+      "paths": [
+        "api-strategy/*",
+        "app/*",
+        "auth/*",
+        "crud-gen/*",
+        "data-loader/*",
+        "database/*",
+        "errors/*",
+        "event-manager/*",
+        "field-middleware/*",
+        "graphql/*",
+        "health/*",
+        "interfaces/*",
+        "logger/*",
+        "observability/*",
+        "utils/*",
+        "package.json",
+        "package-lock.json"
+      ],
+      "accepted_reasons": {
+        "no-runtime-change": "Only tests, comments, docs, types, workspace versions or changelogs changed; the emitted JavaScript and the third-party dependencies are identical.",
+        "not-reachable": "No REST route can reach the changed code or dependency; the explanation names the callers checked."
+      }
+    },
+    "graphql": {
+      "paths": [
+        "api-strategy/*",
+        "app/*",
+        "auth/*",
+        "crud-gen/*",
+        "data-loader/*",
+        "database/*",
+        "errors/*",
+        "event-manager/*",
+        "field-middleware/*",
+        "graphql/*",
+        "interfaces/*",
+        "logger/*",
+        "observability/*",
+        "utils/*",
+        "package.json",
+        "package-lock.json"
+      ],
+      "accepted_reasons": {
+        "no-runtime-change": "Only tests, comments, docs, types, workspace versions or changelogs changed; the emitted JavaScript and the third-party dependencies are identical.",
+        "not-reachable": "No GraphQL operation can reach the changed code or dependency; the explanation names the callers checked."
+      }
+    },
+    "repository-gates": {
+      "paths": [
+        ".github/review-contract.json",
+        ".github/*",
+        "scripts/*",
+        "jest/*",
+        "jest.config.*",
+        "*/jest.config.*",
+        "*/jest-*.json",
+        "test.js",
+        "tsconfig*.json",
+        "*/tsconfig*.json",
+        "eslint.config.*",
+        ".eslintrc*",
+        "package.json",
+        "test/*",
+        "package-lock.json",
+        "examples/*/test/*",
+        "examples/*.y*ml"
+      ],
+      "accepted_reasons": {
+        "text-only": "Only Markdown or comments that no tool reads changed, templates included; directives such as eslint-disable or @ts-ignore do not qualify.",
+        "dependency-only": "Only dependency versions or workspace versions and changelogs changed, and none is a tool that runs the checks (test runner, linter, compiler, build); each changed direct dependency is named with the check on this head that exercised it, and a lockfile-only change names one full check run."
+      }
+    },
+    "package-consumer": {
+      "paths": [
+        "*/src/*",
+        "*package.json",
+        "package-lock.json",
+        "build-dist.mjs",
+        "tsconfig*.json",
+        ".changeset/*",
+        "scripts/*public-package*",
+        "scripts/*local-package-dist.mjs"
+      ],
+      "accepted_reasons": {
+        "not-published": "Only files excluded from every published package changed; the explanation shows the packed file list.",
+        "release-metadata": "Emitted packages differ only in versions, changelogs and dependency ranges on other workspace packages, each range matching that package's version; the comparison and the consumed changesets are shown."
+      }
+    }
+  }
+}
