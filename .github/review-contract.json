@@ -88,7 +88,7 @@
       ],
       "accepted_reasons": {
         "text-only": "Only Markdown or comments that no tool reads changed, templates included; directives such as eslint-disable or @ts-ignore do not qualify.",
-        "dependency-only": "Only dependency or workspace versions and their changelogs changed, no script or setting; the explanation names the changed packages and, for each, the check on this head that exercised it."
+        "dependency-only": "Only dependency versions or workspace versions and changelogs changed, and none is a tool that runs the checks (test runner, linter, compiler, build); each changed direct dependency is named with the check on this head that exercised it, and a lockfile-only change names one full check run."
       }
     },
     "package-consumer": {
@@ -104,7 +104,7 @@
       ],
       "accepted_reasons": {
         "not-published": "Only files excluded from every published package changed; the explanation shows the packed file list.",
-        "release-metadata": "The emitted packages differ only in their own version and changelog; the explanation shows the comparison with the previous build."
+        "release-metadata": "Emitted packages differ only in versions, changelogs and dependency ranges on other workspace packages, each range matching that package's version; the comparison and the consumed changesets are shown."
       }
     }
   }
