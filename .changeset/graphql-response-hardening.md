@@ -8,5 +8,5 @@ other extensions.
 
 `DefaultError` keeps its public message at every status, including joined
 message arrays. GraphQL validation-pipe errors summarize constraints and Apollo
-hides production schema suggestions. Apollo logs masked context failures,
+hides production schema suggestions. The app logs masked context failures,
 including raw Nest 5xx exceptions.

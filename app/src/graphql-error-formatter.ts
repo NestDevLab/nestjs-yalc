@@ -26,12 +26,12 @@ const graphQLRequestErrorCodes = new Set<unknown>([
   'PERSISTED_QUERY_NOT_SUPPORTED',
 ]);
 
-// A wrapper may copy a code while replacing the original message.
+// GraphQLError inherits the extensions object of its cause unless it sets its own.
 function publicGraphQLCode(error: GraphQLError) {
   const { code } = error.extensions;
   if (!validGraphQLCode(code) || code === 'INTERNAL_SERVER_ERROR') return;
   const cause = error.originalError as Partial<GraphQLError> | undefined;
-  return code !== cause?.extensions?.code ? code : undefined;
+  return error.extensions !== cause?.extensions ? code : undefined;
 }
 
 function unwrapGraphQLError(error: unknown) {
@@ -47,7 +47,11 @@ function unwrapGraphQLError(error: unknown) {
 }
 
 function isGraphQLRequestError(error: GraphQLError) {
-  return !error.path && graphQLRequestErrorCodes.has(error.extensions.code);
+  return (
+    !error.path &&
+    Boolean(error.nodes || error.source) &&
+    graphQLRequestErrorCodes.has(error.extensions.code)
+  );
 }
 
 function validGraphQLCode(code: unknown): code is string {

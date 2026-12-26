@@ -148,6 +148,24 @@ test('maps HTTP statuses without copying diagnostic codes', () => {
   }
 });
 
+test('keeps the rewritten message when a resolver reuses the upstream code', () => {
+  const upstream = new GraphQLError('private upstream', {
+    extensions: { code: 'NOT_FOUND' },
+  });
+  const rewritten = new GraphQLError('Item not found', {
+    originalError: upstream,
+    extensions: { code: 'NOT_FOUND' },
+  });
+  const located = new GraphQLError('Item not found', {
+    originalError: rewritten,
+    path: ['item'],
+  });
+  expect(format(formatted, located)).toMatchObject({
+    message: 'Item not found',
+    extensions: { code: 'NOT_FOUND' },
+  });
+});
+
 test('uses the explicitly coded resolver message through GraphQL wrappers', () => {
   const cause = new Error('internal cause');
   const original = new GraphQLError('Choose another name', {

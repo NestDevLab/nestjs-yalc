@@ -328,6 +328,13 @@ const defaultContextError = new DefaultError(undefined, {
 });
 test.each([
   [new Error('private diagnostic'), maskedContextMessage, 'error'],
+  [
+    Object.assign(new Error('private coded diagnostic'), {
+      extensions: { code: 'BAD_USER_INPUT' },
+    }),
+    maskedContextMessage,
+    'error',
+  ],
   [new ServiceUnavailableException('private'), maskedContextMessage, 'error'],
   [new UnauthorizedException('Sign in'), 'Sign in', undefined],
   [defaultContextError, 'Try again', undefined],
