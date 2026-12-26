@@ -1,0 +1,1219 @@
+[
+  {
+    "type": "dependency",
+    "from": "errors/src/filters/http-exception.filter.ts",
+    "to": "event-manager/src/event.helper.ts",
+    "unresolvedTo": "../../../event-manager/src/event.helper.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-name-required-in-errors"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "errors/src/result.error.ts",
+    "to": "event-manager/src/event-result.types.ts",
+    "unresolvedTo": "../../event-manager/src/event-result.types.js",
+    "dependencyTypes": [
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-name-required-in-errors"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "logger/src/logger-abstract.service.ts",
+    "to": "app/src/cls.module.ts",
+    "unresolvedTo": "../../app/src/cls.module.js",
+    "dependencyTypes": [
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-name-required-in-logger"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "data-loader/src/dataloader.helper.ts",
+    "to": "crud-gen/src/crud-gen.enum.ts",
+    "unresolvedTo": "@nestjs-yalc/crud-gen/crud-gen.enum.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-data-loader"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "data-loader/src/dataloader.helper.ts",
+    "to": "crud-gen/src/crud-gen.helpers.ts",
+    "unresolvedTo": "@nestjs-yalc/crud-gen/crud-gen.helpers.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-data-loader"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "data-loader/src/dataloader.helper.ts",
+    "to": "crud-gen/src/event.enum.ts",
+    "unresolvedTo": "@nestjs-yalc/crud-gen/event.enum.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-data-loader"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "data-loader/src/dataloader.helper.ts",
+    "to": "crud-gen/src/typeorm/generic.service.ts",
+    "unresolvedTo": "@nestjs-yalc/crud-gen/typeorm/generic.service.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-data-loader"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "errors/src/default.error.ts",
+    "to": "event-manager/src/event.helper.ts",
+    "unresolvedTo": "@nestjs-yalc/event-manager/event.helper.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-errors"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "errors/src/default.error.ts",
+    "to": "event-manager/src/global-emitter.ts",
+    "unresolvedTo": "@nestjs-yalc/event-manager/global-emitter.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-errors"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "errors/src/filters/http-exception.filter.ts",
+    "to": "crud-gen/src/entity.error.ts",
+    "unresolvedTo": "@nestjs-yalc/crud-gen/entity.error.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-errors"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "errors/src/filters/http-exception.filter.ts",
+    "to": "event-manager/src/event.helper.ts",
+    "unresolvedTo": "../../../event-manager/src/event.helper.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-errors"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "errors/src/filters/validation-exception.filter.ts",
+    "to": "crud-gen/src/crud-gen.error.ts",
+    "unresolvedTo": "@nestjs-yalc/crud-gen/crud-gen.error.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-errors"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "errors/src/index.ts",
+    "to": "crud-gen/src/index.ts",
+    "unresolvedTo": "@nestjs-yalc/crud-gen",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "export"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-errors"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "logger/src/logger-abstract.service.ts",
+    "to": "event-manager/src/event.ts",
+    "unresolvedTo": "@nestjs-yalc/event-manager/event.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-logger"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "logger/src/logger.service.ts",
+    "to": "app/src/app-config.service.ts",
+    "unresolvedTo": "@nestjs-yalc/app/app-config.service.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-logger"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "utils/src/validator-helper.ts",
+    "to": "errors/src/index.ts",
+    "unresolvedTo": "@nestjs-yalc/errors",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-utils"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "api-strategy/src/context-call.service.ts",
+    "to": "types/src/globals.d.ts",
+    "unresolvedTo": "@nestjs-yalc/types/globals.d.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-api-strategy"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "api-strategy/src/context-event.service.ts",
+    "to": "types/src/globals.d.ts",
+    "unresolvedTo": "@nestjs-yalc/types/globals.d.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-api-strategy"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "api-strategy/src/strategies/http-abstract-call.strategy.ts",
+    "to": "types/src/globals.d.ts",
+    "unresolvedTo": "@nestjs-yalc/types/globals.d.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-api-strategy"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "api-strategy/src/strategies/nest-http-call.strategy.ts",
+    "to": "app/src/cls.module.ts",
+    "unresolvedTo": "@nestjs-yalc/app/cls.module.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-api-strategy"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "api-strategy/src/strategies/nest-http-call.strategy.ts",
+    "to": "types/src/globals.d.ts",
+    "unresolvedTo": "@nestjs-yalc/types/globals.d.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-api-strategy"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "api-strategy/src/strategies/nest-local-call.strategy.ts",
+    "to": "app/src/app-config.service.ts",
+    "unresolvedTo": "@nestjs-yalc/app/app-config.service.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-api-strategy"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "api-strategy/src/strategies/nest-local-call.strategy.ts",
+    "to": "app/src/cls.module.ts",
+    "unresolvedTo": "@nestjs-yalc/app/cls.module.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-api-strategy"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "api-strategy/src/strategies/nest-local-call.strategy.ts",
+    "to": "app/src/def.const.ts",
+    "unresolvedTo": "@nestjs-yalc/app/def.const.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-api-strategy"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "api-strategy/src/strategies/nest-local-call.strategy.ts",
+    "to": "types/src/globals.d.ts",
+    "unresolvedTo": "@nestjs-yalc/types/globals.d.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-api-strategy"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "api-strategy/src/strategies/nest-local-event.strategy.ts",
+    "to": "types/src/globals.d.ts",
+    "unresolvedTo": "@nestjs-yalc/types/globals.d.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-api-strategy"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "api-strategy/src/strategies/rabbitmq-event.strategy.ts",
+    "to": "types/src/globals.d.ts",
+    "unresolvedTo": "@nestjs-yalc/types/globals.d.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "type-only",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-api-strategy"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/app-bootstrap-base.helper.ts",
+    "to": "event-manager/src/event.module.ts",
+    "unresolvedTo": "@nestjs-yalc/event-manager/event.module.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/app-bootstrap-base.helper.ts",
+    "to": "logger/src/logger.helper.ts",
+    "unresolvedTo": "@nestjs-yalc/logger/logger.helper.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/app-bootstrap-base.helper.ts",
+    "to": "logger/src/logger.service.ts",
+    "unresolvedTo": "@nestjs-yalc/logger/logger.service.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/app-bootstrap-base.helper.ts",
+    "to": "utils/src/promise.helper.ts",
+    "unresolvedTo": "@nestjs-yalc/utils/promise.helper.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/app-bootstrap-standalone.helper.ts",
+    "to": "logger/src/logger.helper.ts",
+    "unresolvedTo": "@nestjs-yalc/logger/logger.helper.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/app-bootstrap-standalone.helper.ts",
+    "to": "utils/src/env.helper.ts",
+    "unresolvedTo": "@nestjs-yalc/utils/env.helper.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/app-bootstrap.helper.ts",
+    "to": "errors/src/filters/index.ts",
+    "unresolvedTo": "@nestjs-yalc/errors/filters/index.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/app-bootstrap.helper.ts",
+    "to": "logger/src/logger.helper.ts",
+    "unresolvedTo": "@nestjs-yalc/logger/logger.helper.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/app-bootstrap.helper.ts",
+    "to": "utils/src/env.helper.ts",
+    "unresolvedTo": "@nestjs-yalc/utils/env.helper.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/app-imports.factory.ts",
+    "to": "database/src/conf.interface.ts",
+    "unresolvedTo": "@nestjs-yalc/database/conf.interface.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/app-imports.factory.ts",
+    "to": "database/src/conn.helper.ts",
+    "unresolvedTo": "@nestjs-yalc/database/conn.helper.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/app-imports.factory.ts",
+    "to": "graphql/src/plugins/gql-complexity.plugin.ts",
+    "unresolvedTo": "@nestjs-yalc/graphql/plugins/gql-complexity.plugin.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/app-imports.factory.ts",
+    "to": "interfaces/src/nestjs.type.ts",
+    "unresolvedTo": "@nestjs-yalc/interfaces/nestjs.type.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/app-imports.factory.ts",
+    "to": "logger/src/typeorm-logger.ts",
+    "unresolvedTo": "@nestjs-yalc/logger/typeorm-logger.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/app-imports.factory.ts",
+    "to": "types/src/globals.d.ts",
+    "unresolvedTo": "@nestjs-yalc/types/globals.d.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/app-imports.factory.ts",
+    "to": "utils/src/class.helper.ts",
+    "unresolvedTo": "@nestjs-yalc/utils/class.helper.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/app.helper.ts",
+    "to": "types/src/globals.d.ts",
+    "unresolvedTo": "@nestjs-yalc/types/globals.d.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/base-app-module.helper.ts",
+    "to": "event-manager/src/index.ts",
+    "unresolvedTo": "@nestjs-yalc/event-manager/index.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/base-app-module.helper.ts",
+    "to": "logger/src/logger.helper.ts",
+    "unresolvedTo": "@nestjs-yalc/logger/logger.helper.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/base-app-module.helper.ts",
+    "to": "logger/src/logger.service.ts",
+    "unresolvedTo": "@nestjs-yalc/logger/logger.service.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/base-app.interface.ts",
+    "to": "event-manager/src/event.module.ts",
+    "unresolvedTo": "@nestjs-yalc/event-manager/event.module.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/base-app.interface.ts",
+    "to": "logger/src/index.ts",
+    "unresolvedTo": "@nestjs-yalc/logger/index.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/base-app.interface.ts",
+    "to": "types/src/globals.d.ts",
+    "unresolvedTo": "@nestjs-yalc/types/globals.d.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/conf.type.ts",
+    "to": "logger/src/logger.enum.ts",
+    "unresolvedTo": "@nestjs-yalc/logger/logger.enum.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "type-only",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "app/src/life-cycle-handler.service.ts",
+    "to": "logger/src/logger-abstract.service.ts",
+    "unresolvedTo": "@nestjs-yalc/logger/logger-abstract.service.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "type-only",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "database/src/db-config-object.helper.ts",
+    "to": "utils/src/env.helper.ts",
+    "unresolvedTo": "@nestjs-yalc/utils/env.helper.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-database"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "database/src/json.entity.ts",
+    "to": "types/src/globals.d.ts",
+    "unresolvedTo": "@nestjs-yalc/types/globals.d.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-database"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "database/src/query-builder.helper.ts",
+    "to": "crud-gen/src/api-graphql/crud-gen-gql.interface.ts",
+    "unresolvedTo": "@nestjs-yalc/crud-gen/api-graphql/crud-gen-gql.interface.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-database"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "database/src/query-builder.helper.ts",
+    "to": "crud-gen/src/crud-gen.enum.ts",
+    "unresolvedTo": "@nestjs-yalc/crud-gen/crud-gen.enum.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-database"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "database/src/timestamp.entity.ts",
+    "to": "types/src/globals.d.ts",
+    "unresolvedTo": "@nestjs-yalc/types/globals.d.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-database"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "database/src/timestamp.entity.ts",
+    "to": "utils/src/returnValue.ts",
+    "unresolvedTo": "@nestjs-yalc/utils/returnValue.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-database"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "database/src/typeorm.helpers.ts",
+    "to": "app/src/base-app.interface.ts",
+    "unresolvedTo": "@nestjs-yalc/app/base-app.interface.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-database"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "database/src/typeorm.helpers.ts",
+    "to": "event-manager/src/event.service.ts",
+    "unresolvedTo": "@nestjs-yalc/event-manager/event.service.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-database"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "database/src/typeorm.helpers.ts",
+    "to": "logger/src/index.ts",
+    "unresolvedTo": "@nestjs-yalc/logger",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-database"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "database/src/typeorm.helpers.ts",
+    "to": "types/src/globals.d.ts",
+    "unresolvedTo": "@nestjs-yalc/types/globals.d.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "type-only",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-database"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "errors/src/default.error.ts",
+    "to": "types/src/globals.d.ts",
+    "unresolvedTo": "@nestjs-yalc/types/globals.d.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-errors"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "errors/src/error.helper.ts",
+    "to": "types/src/globals.d.ts",
+    "unresolvedTo": "@nestjs-yalc/types/globals.d.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-errors"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "errors/src/filters/http-exception.filter.ts",
+    "to": "graphql/src/plugins/gql.error.ts",
+    "unresolvedTo": "@nestjs-yalc/graphql/plugins/gql.error.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-errors"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "errors/src/filters/validation-exception.filter.ts",
+    "to": "graphql/src/scalars/uuid-validation.error.ts",
+    "unresolvedTo": "@nestjs-yalc/graphql/scalars/uuid-validation.error.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-errors"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "jest/src/common-test.ts",
+    "to": "interfaces/src/common.type.ts",
+    "unresolvedTo": "@nestjs-yalc/interfaces/common.type.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-jest"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "jest/src/common-test.ts",
+    "to": "types/src/globals.d.ts",
+    "unresolvedTo": "@nestjs-yalc/types/globals.d.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-jest"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "logger/src/logger-abstract.service.ts",
+    "to": "app/src/cls.module.ts",
+    "unresolvedTo": "../../app/src/cls.module.js",
+    "dependencyTypes": [
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-logger"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "logger/src/logger.service.ts",
+    "to": "app/src/app-config.service.ts",
+    "unresolvedTo": "@nestjs-yalc/app/app-config.service.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-logger"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "logger/src/logger.service.ts",
+    "to": "app/src/conf.type.ts",
+    "unresolvedTo": "@nestjs-yalc/app/conf.type.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-logger"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "observability/src/strategies/telemetry-call.strategy.ts",
+    "to": "api-strategy/src/context-call.interface.ts",
+    "unresolvedTo": "@nestjs-yalc/api-strategy/context-call.interface.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "type-only",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-observability"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "observability/src/strategies/telemetry-event.strategy.ts",
+    "to": "api-strategy/src/context-event.interface.ts",
+    "unresolvedTo": "@nestjs-yalc/api-strategy/context-event.interface.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "type-only",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-observability"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "types-extends/src/globals.d.ts",
+    "to": "types/src/globals.d.ts",
+    "unresolvedTo": "@nestjs-yalc/types/globals.d.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import",
+      "pre-compilation-only"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "undeclared-dependency-of-types-extends"
+    }
+  }
+]
