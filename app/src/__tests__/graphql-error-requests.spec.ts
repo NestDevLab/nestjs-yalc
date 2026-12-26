@@ -13,6 +13,7 @@ import {
   Module,
   Post,
   ServiceUnavailableException,
+  UnauthorizedException,
   ValidationPipe,
   type INestApplication,
 } from '@nestjs/common';
@@ -21,7 +22,10 @@ import { ConfigModule } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { YalcEventService } from '@nestjs-yalc/event-manager/event.service.js';
 import { getYalcGlobalEventEmitter } from '@nestjs-yalc/event-manager/global-emitter.js';
-import { ON_DEFAULT_ERROR_EVENT } from '@nestjs-yalc/errors/default.error.js';
+import {
+  DefaultError,
+  ON_DEFAULT_ERROR_EVENT,
+} from '@nestjs-yalc/errors/default.error.js';
 import type { ImprovedLoggerService } from '@nestjs-yalc/logger/logger-abstract.service.js';
 import {
   Args,
@@ -117,11 +121,6 @@ class ExampleResolver {
     return String(count);
   }
 
-  @Query(() => Int)
-  invalidOutput() {
-    return 'private output';
-  }
-
   @Query(() => String)
   example(@Args('kind', { type: () => String }) kind: string) {
     switch (kind) {
@@ -129,6 +128,7 @@ class ExampleResolver {
         throw new UserInputError('Invalid input');
       case 'custom':
         throw new GraphQLError('Choose another name', {
+          originalError: new Error('private cause'),
           extensions: { code: 'NAME_TAKEN', detail: 'diagnostic' },
         });
       case 'raw503':
@@ -227,6 +227,8 @@ async function createApp() {
 }
 
 beforeAll(async () => {
+  bareApp = await createApp();
+  await bareApp.init();
   app = await createApp();
   bootstrap = new AppBootstrap('conf', ExampleApp, {
     skipMultiServerCheck: true,
@@ -239,10 +241,10 @@ beforeAll(async () => {
   const emitter = app.get(EventEmitter2);
   emitter.on('record.failed', onRecordFailed);
   getYalcGlobalEventEmitter().on(ON_DEFAULT_ERROR_EVENT, onDefaultError);
-  bareApp = await createApp();
-  await bareApp.init();
 });
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+});
 afterAll(async () => {
   getYalcGlobalEventEmitter().off(ON_DEFAULT_ERROR_EVENT, onDefaultError);
   await bareApp?.close();
@@ -319,26 +321,28 @@ test.each([
   },
 );
 
-test('logs a GraphQL output coercion failure outside the Nest filter', async () => {
-  const error = await execute('{ invalidOutput }');
-  expect(error).toEqual({
-    message: 'Internal server error',
-    extensions: { code: 'INTERNAL_SERVER_ERROR', path: ['invalidOutput'] },
-  });
-  expectLogs('error');
+const maskedContextMessage = 'Internal server error';
+const defaultContextError = new DefaultError(undefined, {
+  response: { message: 'Try again' },
+  eventEmitter: false,
 });
-
-test('logs an Apollo context creation failure outside the Nest filter', async () => {
-  app.get(EventEmitter2).once(AppEvents.BEFORE_GQL_CONTEXT_MIDDLEWARE, () => {
-    throw new Error('private context diagnostic');
-  });
-  const error = await execute('{ invalidOutput }');
-  expect(error).toEqual({
-    message: 'Internal server error',
-    extensions: { code: 'INTERNAL_SERVER_ERROR' },
-  });
-  expectLogs('error');
-});
+test.each([
+  [new Error('private diagnostic'), maskedContextMessage, 'error'],
+  [new ServiceUnavailableException('private'), maskedContextMessage, 'error'],
+  [new UnauthorizedException('Sign in'), 'Sign in', undefined],
+  [defaultContextError, 'Try again', undefined],
+  [new YalcDomainError('UNAVAILABLE', 'Try again'), 'Try again', undefined],
+] as const)(
+  'formats context failure %p and logs masked faults once',
+  async (failure, message, level) => {
+    app.get(EventEmitter2).once(AppEvents.BEFORE_GQL_CONTEXT_MIDDLEWARE, () => {
+      throw failure;
+    });
+    const error = await execute('{ countItems(count: 1) }');
+    expect(error.message).toBe(message);
+    expectLogs(level);
+  },
+);
 
 test.each([
   ['with bootstrap filters', () => app],

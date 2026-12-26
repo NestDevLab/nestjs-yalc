@@ -1,6 +1,7 @@
 import { expect, test } from '@jest/globals';
 import { BadRequestException, HttpException } from '@nestjs/common';
 import { GraphQLError, type GraphQLFormattedError } from 'graphql';
+import { newDefaultError } from '@nestjs-yalc/errors/default.error.js';
 import { YalcDomainError } from '@nestjs-yalc/interfaces/domain-error';
 import { GqlError } from '@nestjs-yalc/graphql/plugins/gql.error.js';
 import { createGraphQLErrorFormatter } from '../graphql-error-formatter.js';
@@ -17,8 +18,9 @@ const formatted: GraphQLFormattedError = {
   },
 };
 
+const format = createGraphQLErrorFormatter(true);
+
 test('production only renders the public response', () => {
-  const format = createGraphQLErrorFormatter({ isDev: false, isTest: false });
   const original = new BadRequestException(
     { message: 'Invalid value', diagnostic: 'internal data' },
     { cause: new Error('internal cause') },
@@ -36,27 +38,23 @@ test('production only renders the public response', () => {
   );
 });
 
-test.each([{ isDev: true }, { isTest: true }])(
-  'keeps detailed responses in %j',
-  (config) => {
-    const format = createGraphQLErrorFormatter(config);
-    const error = new GraphQLError('detail', {
-      extensions: { exception: { response: { message: 'development' } } },
-    });
-    expect(format(formatted, error)).toEqual({
-      ...formatted,
-      message: 'development',
-    });
-    expect(format(formatted, new GraphQLError('detail'))).toEqual({
-      ...formatted,
-      message: 'detail',
-    });
-    expect(format(formatted, new Error('ignored'))).toEqual(formatted);
-  },
-);
+test('keeps detailed responses outside production', () => {
+  const formatDetailed = createGraphQLErrorFormatter(false);
+  const error = new GraphQLError('detail', {
+    extensions: { exception: { response: { message: 'development' } } },
+  });
+  expect(formatDetailed(formatted, error)).toEqual({
+    ...formatted,
+    message: 'development',
+  });
+  expect(formatDetailed(formatted, new GraphQLError('detail'))).toEqual({
+    ...formatted,
+    message: 'detail',
+  });
+  expect(formatDetailed(formatted, new Error('ignored'))).toEqual(formatted);
+});
 
 test('direct and wrapped unmapped domain errors keep their safe message', () => {
-  const format = createGraphQLErrorFormatter(undefined);
   const domain = new YalcDomainError('INTERNAL_CODE', 'Unavailable', {
     data: { id: 'private' },
     cause: new Error('internal cause'),
@@ -74,12 +72,14 @@ test('direct and wrapped unmapped domain errors keep their safe message', () => 
 });
 
 test('production uses a generic fallback for unexpected errors and non-scalar metadata', () => {
-  const format = createGraphQLErrorFormatter({});
   const original = new Error('internal detail');
   original.cause = original;
   const error = new GraphQLError('internal', {
     originalError: original,
-    extensions: { exception: { response: { message: 'internal' } } },
+    extensions: {
+      code: 'INTERNAL_SERVER_ERROR',
+      exception: { response: { message: 'internal' } },
+    },
   });
   const malformed = {
     message: 'internal',
@@ -106,22 +106,27 @@ test.each([
   [new HttpException(new Error('internal'), 400), 'Internal server error'],
   [new HttpException({}, 404), 'Internal server error'],
   [new HttpException({ message: ['first', 'second'] }, 422), 'first, second'],
+  [
+    newDefaultError(
+      BadRequestException,
+      { eventEmitter: false },
+      { message: ['first', 'second'] },
+    ),
+    'first, second',
+  ],
   [new HttpException('internal', 500), 'Internal server error'],
   [new HttpException('internal', 302), 'Internal server error'],
 ])('uses only client-facing text for %s', (error, expected) => {
-  const format = createGraphQLErrorFormatter({});
   expect(format(formatted, error).message).toBe(expected);
 });
 
 test('keeps the supplied GraphQL code for a query limit', () => {
-  const format = createGraphQLErrorFormatter({});
   const limit = new GqlError('Limit reached', 'internal');
   const input = { ...formatted, extensions: { code: 'QUERY_LIMIT' } };
   expect(format(input, limit).extensions?.code).toBe('QUERY_LIMIT');
 });
 
 test('maps HTTP statuses without copying diagnostic codes', () => {
-  const format = createGraphQLErrorFormatter({});
   for (const [status, code] of [
     [400, 'BAD_REQUEST'],
     [401, 'UNAUTHENTICATED'],
@@ -143,9 +148,10 @@ test('maps HTTP statuses without copying diagnostic codes', () => {
   }
 });
 
-test('uses the resolver message and terminates repeated GraphQL wrappers', () => {
-  const format = createGraphQLErrorFormatter({});
+test('uses the explicitly coded resolver message through GraphQL wrappers', () => {
+  const cause = new Error('internal cause');
   const original = new GraphQLError('Choose another name', {
+    originalError: cause,
     extensions: { code: 'NAME_TAKEN' },
   });
   const wrapper = new GraphQLError('wrapper', { originalError: original });

@@ -22,8 +22,10 @@ import { BuildSchemaOptions, GraphQLModule } from '@nestjs/graphql';
 import { JwtModule } from '@nestjs/jwt';
 import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter';
 import { IServiceConf } from './conf.type.js';
-import { createGraphQLErrorFormatter } from './graphql-error-formatter.js';
-import { maskedGraphQLFaultLogger } from './masked-graphql-fault-logger.plugin.js';
+import {
+  createGraphQLErrorFormatter,
+  graphQLContextErrorLogger,
+} from './graphql-error-formatter.js';
 // import { AppLoggerModule } from '@nestjs-yalc/logger/app-logger.module.js';
 import { TypeORMLogger } from '@nestjs-yalc/logger/typeorm-logger.js';
 import { CURAPP_CONF_ALIAS } from './def.const.js';
@@ -221,7 +223,7 @@ export function AppDependencyFactory(
             },
             include: gqlModules,
             useGlobalPrefix: true,
-            formatError: createGraphQLErrorFormatter(conf),
+            formatError: createGraphQLErrorFormatter(production),
             playground:
               conf?.isDev && !disablePlayground
                 ? {
@@ -252,7 +254,7 @@ export function AppDependencyFactory(
             },
             plugins: [
               new GqlComplexityPlugin(),
-              ...(production ? [maskedGraphQLFaultLogger] : []),
+              ...(production ? [graphQLContextErrorLogger] : []),
               ...gqlPluginList,
             ],
           };

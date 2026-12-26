@@ -1,9 +1,17 @@
-import { BadRequestException, HttpException, HttpStatus } from '@nestjs/common';
-import { isDefaultErrorMixin } from '@nestjs-yalc/errors/default.error.js';
+import type { ApolloFederationDriverConfig } from '@nestjs/apollo';
+import {
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+  Logger,
+} from '@nestjs/common';
+import {
+  isDefaultErrorMixin,
+  type IBetterResponseInterface,
+} from '@nestjs-yalc/errors/default.error.js';
 import { isYalcDomainError } from '@nestjs-yalc/interfaces/domain-error';
 import { GqlError } from '@nestjs-yalc/graphql/plugins/gql.error.js';
 import { GraphQLError, type GraphQLFormattedError } from 'graphql';
-import type { IServiceConf } from './conf.type.js';
 import { validationMessage } from './validation-error.js';
 
 const graphQLName = /^[_a-zA-Z][_a-zA-Z0-9]*$/;
@@ -18,22 +26,31 @@ const graphQLRequestErrorCodes = new Set<unknown>([
   'PERSISTED_QUERY_NOT_SUPPORTED',
 ]);
 
-// Schema transforms can wrap a resolver exception more than once.
-export function unwrapGraphQLError(error: unknown) {
+// A wrapper may copy a code while replacing the original message.
+function publicGraphQLCode(error: GraphQLError) {
+  const { code } = error.extensions;
+  if (!validGraphQLCode(code) || code === 'INTERNAL_SERVER_ERROR') return;
+  const cause = error.originalError as Partial<GraphQLError> | undefined;
+  return code !== cause?.extensions?.code ? code : undefined;
+}
+
+function unwrapGraphQLError(error: unknown) {
   const seen = new Set<GraphQLError>();
+  let coded: GraphQLError | undefined;
   while (error instanceof GraphQLError && error.originalError) {
     if (seen.has(error)) return undefined;
     seen.add(error);
+    if (!coded && publicGraphQLCode(error)) coded = error;
     error = error.originalError;
   }
-  return error;
+  return coded ?? error;
 }
 
 function isGraphQLRequestError(error: GraphQLError) {
   return !error.path && graphQLRequestErrorCodes.has(error.extensions.code);
 }
 
-export function validGraphQLCode(code: unknown): code is string {
+function validGraphQLCode(code: unknown): code is string {
   return typeof code === 'string' && graphQLName.test(code);
 }
 
@@ -46,7 +63,7 @@ function statusCode(status: number) {
   );
 }
 
-export function getPublicErrorResponse(error: unknown, gql?: GraphQLError) {
+function getPublicErrorResponse(error: unknown, gql?: GraphQLError) {
   if (isYalcDomainError(error))
     return { message: error.safeMessage, code: 'INTERNAL_SERVER_ERROR' };
   if (error instanceof GqlError) return { message: error.message };
@@ -54,20 +71,21 @@ export function getPublicErrorResponse(error: unknown, gql?: GraphQLError) {
   // its suggestion policy, even when a scalar raised an ordinary Error.
   if (gql && isGraphQLRequestError(gql)) return { message: gql.message };
   if (error instanceof GraphQLError) {
-    const code = error.extensions.code;
-    if (validGraphQLCode(code)) return { message: error.message, code };
+    const code = publicGraphQLCode(error);
+    if (code) return { message: error.message, code };
   }
   if (!(error instanceof HttpException)) return;
   const status = error.getStatus();
-  if (isDefaultErrorMixin(error))
-    return { message: error.getResponse().message, code: statusCode(status) };
-  if (status < 400 || status >= 500) return;
+  const isDefaultError = isDefaultErrorMixin(error);
+  if (!isDefaultError && (status < 400 || status >= 500)) return;
   const code = statusCode(status);
-  if (error instanceof BadRequestException) {
+  if (!isDefaultError && error instanceof BadRequestException) {
     const summary = validationMessage(error);
     if (summary) return { message: summary, code };
   }
-  const response = error.getResponse();
+  const response = isDefaultError
+    ? (error.getResponse() as IBetterResponseInterface)
+    : error.getResponse();
   const message =
     typeof response === 'string'
       ? response
@@ -84,15 +102,13 @@ export function getPublicErrorResponse(error: unknown, gql?: GraphQLError) {
   return { code, message: undefined };
 }
 
-export function createGraphQLErrorFormatter(
-  conf: Pick<IServiceConf, 'isDev' | 'isTest'> | undefined,
-) {
+export function createGraphQLErrorFormatter(production: boolean) {
   return (
     formatted: GraphQLFormattedError,
     error: unknown,
   ): GraphQLFormattedError => {
     const gql = error instanceof GraphQLError ? error : undefined;
-    if (conf?.isDev || conf?.isTest) {
+    if (!production) {
       const exception = gql?.extensions.exception as
         | { response?: { message?: string } }
         | undefined;
@@ -104,11 +120,10 @@ export function createGraphQLErrorFormatter(
     }
 
     const client = getPublicErrorResponse(unwrapGraphQLError(error), gql);
-    const message = client?.message;
     const code = formatted.extensions?.code;
     const path = formatted.path;
     return {
-      message: typeof message === 'string' ? message : 'Internal server error',
+      message: client?.message ?? 'Internal server error',
       extensions: {
         code:
           client?.code ??
@@ -126,3 +141,17 @@ export function createGraphQLErrorFormatter(
     };
   };
 }
+
+type ApolloPlugin = NonNullable<
+  ApolloFederationDriverConfig['plugins']
+>[number];
+const logger = new Logger('GraphQL');
+
+export const graphQLContextErrorLogger: ApolloPlugin = {
+  async contextCreationDidFail({ error }) {
+    const original = unwrapGraphQLError(error);
+    if (original instanceof Error && !getPublicErrorResponse(original)) {
+      logger.error(original.message, original.stack);
+    }
+  },
+};

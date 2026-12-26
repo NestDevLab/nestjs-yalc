@@ -203,20 +203,18 @@ details or other extensions must update. The `isDev` and `isTest` flags retain
 detailed formatting. The GraphQL integration uses the optional
 `@nestjs-yalc/graphql` peer.
 
-- `DefaultError` exposes its public response at every status. For example, a
-  YALC 503 returns `SERVICE_UNAVAILABLE`. Raw Nest 5xx and unexpected failures
-  return `Internal server error` with `INTERNAL_SERVER_ERROR`.
+- `DefaultError` exposes its public message at every status, including joined
+  message arrays. Raw Nest 5xx and unexpected failures use a generic response.
 - An unmapped `YalcDomainError` returns `safeMessage` with
-  `INTERNAL_SERVER_ERROR`. A `GraphQLError` can expose a public message using a
-  valid `extensions.code`.
+  `INTERNAL_SERVER_ERROR`. A `GraphQLError` exposes its message when it
+  introduces a valid code other than `INTERNAL_SERVER_ERROR`.
 - Raw HTTP 4xx responses use status-derived codes. GraphQL validation-pipe
   errors summarize nested constraints. REST keeps the existing validation body.
 - Apollo keeps parse, schema-validation and variable messages and hides schema
   suggestions in production. These request failures produce no framework log.
 
 Resolver logging follows Nest and any bound filters. Apollo logs masked context
-failures and uncoded GraphQL output coercion errors at error level. An uncoded
-resolver `GraphQLError` can be logged by both Nest and Apollo, while ordinary
-exceptions from output serialization are indistinguishable from resolver
-exceptions and are skipped by the plugin. Raw Nest `HttpException` instances
-are logged only when `HttpExceptionFilter` is bound.
+failures, including raw Nest 5xx errors, at error level. In production, errors
+raised while serializing a resolver's result return a generic message, and the
+framework leaves them unlogged as on `dev`, so applications can add an Apollo
+plugin to log them.
