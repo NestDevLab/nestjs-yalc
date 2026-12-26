@@ -7,6 +7,9 @@
 Map domain errors through `YalcEventService.errorFromDomain`. Missing mappings
 and unsupported statuses fall back to 500. The HTTP helpers now select
 `NotAcceptableError` for 406 and `AdditionalVerificationNeededError` for 451.
+Unsupported statuses log at the `error` level.
+HTTP 451 responses use the status name `Unavailable for legal reasons`.
+`getLogLevelByStatus` returns a Nest `LogLevel`.
 
 Errors owns the global emitter, result types and status-based log levels.
 Existing EventManager imports remain available. Upgrade both packages to

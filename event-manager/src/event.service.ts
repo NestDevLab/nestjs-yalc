@@ -53,7 +53,6 @@ import { HttpStatusCodes } from '@nestjs-yalc/utils/http.helper.js';
 import { httpStatusCodeToErrors } from '@nestjs-yalc/errors/http-status-code-to-errors.js';
 import { isClass } from '@nestjs-yalc/utils/class.helper.js';
 import { err, Err, ok } from 'neverthrow';
-import { cloneDeepWith, isPlainObject } from 'lodash-es';
 import { type PromiseResult } from './event-result.types.js';
 
 export interface IEventServiceOptions<
@@ -253,15 +252,16 @@ export class YalcEventService<
   public errorFromDomain<C extends string>(
     error: YalcDomainError<C>,
     mapping: DomainErrorMapping<C>,
-    options?: IErrorBasedMethodOptions<TErrorOptions>,
+    options?: Omit<TErrorOptions, 'data' | 'cause' | 'errorClass'>,
   ): DefaultError {
     const { eventName = error.code, mask, ...eventOptions } = { ...options };
     const status = Object.hasOwn(mapping, error.code)
       ? mapping[error.code]
       : undefined;
-    const data = cloneDeepWith(error.data, (value) =>
-      Array.isArray(value) || isPlainObject(value) ? undefined : value,
-    );
+    const data =
+      mask && error.data !== undefined
+        ? maskDataInObject(JSON.parse(JSON.stringify(error.data)), mask)
+        : error.data;
     const response = {
       ...options?.response,
       message: options?.response?.message ?? error.safeMessage,
@@ -275,8 +275,7 @@ export class YalcEventService<
         ...eventOptions,
         errorClass: undefined,
         cause: error,
-        // Mask before the event path constructs the error from these diagnostics.
-        data: mask ? maskDataInObject(data, mask) : data,
+        data,
         response,
       } as TErrorOptions,
     );
