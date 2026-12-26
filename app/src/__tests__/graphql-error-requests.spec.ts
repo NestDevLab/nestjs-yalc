@@ -7,15 +7,22 @@ import {
   test,
 } from '@jest/globals';
 import {
+  Body,
   Controller,
-  Get,
+  Inject,
   Module,
-  NotFoundException,
+  Post,
+  ServiceUnavailableException,
   ValidationPipe,
   type INestApplication,
 } from '@nestjs/common';
 import { UserInputError } from '@nestjs/apollo';
 import { ConfigModule } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { YalcEventService } from '@nestjs-yalc/event-manager/event.service.js';
+import { getYalcGlobalEventEmitter } from '@nestjs-yalc/event-manager/global-emitter.js';
+import { ON_DEFAULT_ERROR_EVENT } from '@nestjs-yalc/errors/default.error.js';
+import type { ImprovedLoggerService } from '@nestjs-yalc/logger/logger-abstract.service.js';
 import {
   Args,
   Field,
@@ -27,14 +34,15 @@ import {
 } from '@nestjs/graphql';
 import { Test } from '@nestjs/testing';
 import { GraphQLError, GraphQLScalarType } from 'graphql';
-import { IsEmail, MinLength } from 'class-validator';
+import { IsEmail, MinLength, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
 import request from 'supertest';
 import { YalcDomainError } from '@nestjs-yalc/interfaces/domain-error';
 import { UUIDScalar } from '@nestjs-yalc/graphql/scalars/uuid.scalar.js';
-import { NotFoundError } from '@nestjs-yalc/errors/error.class.js';
 import { AppDependencyFactory } from '../app-imports.factory.js';
 import { AppBootstrap } from '../app-bootstrap.helper.js';
 import { SYSTEM_LOGGER_SERVICE } from '../def.const.js';
+import { AppEvents } from '../app.events.js';
 
 @InputType()
 class Contact {
@@ -47,6 +55,18 @@ class Contact {
   name!: string;
 }
 
+@InputType()
+class Envelope {
+  @Field(() => String)
+  @MinLength(2, { message: 'Enter a message' })
+  message!: string;
+
+  @Field(() => Contact)
+  @ValidateNested()
+  @Type(() => Contact)
+  contact!: Contact;
+}
+
 const uuid = new UUIDScalar();
 const UUID = new GraphQLScalarType({
   name: 'UUID',
@@ -56,9 +76,23 @@ const UUID = new GraphQLScalarType({
 
 @Resolver()
 class ExampleResolver {
+  constructor(
+    @Inject(YalcEventService) private readonly events: YalcEventService,
+  ) {}
+
   @Query(() => String)
-  validateContact(@Args('input', { type: () => Contact }) input: Contact) {
-    return input.name;
+  eventFailure(@Args('status', { type: () => Int }) status: number): never {
+    throw this.events.errorHttp('record.failed', status, {
+      internalMessage: 'private diagnostic',
+      data: { id: 'private record' },
+      cause: new Error('private cause'),
+      response: { message: 'Public failure' },
+    });
+  }
+
+  @Query(() => String)
+  validateEnvelope(@Args('input', { type: () => Envelope }) input: Envelope) {
+    return input.message;
   }
 
   @Query(() => String)
@@ -83,41 +117,22 @@ class ExampleResolver {
     return String(count);
   }
 
+  @Query(() => Int)
+  invalidOutput() {
+    return 'private output';
+  }
+
   @Query(() => String)
   example(@Args('kind', { type: () => String }) kind: string) {
     switch (kind) {
-      case 'logged':
-        throw new NotFoundError('diagnostic', {
-          response: { message: 'Record missing' },
-          logger: { instance: logger, level: 'warn' },
-          eventEmitter: false,
-        });
       case 'userInput':
         throw new UserInputError('Invalid input');
       case 'custom':
         throw new GraphQLError('Choose another name', {
           extensions: { code: 'NAME_TAKEN', detail: 'diagnostic' },
         });
-      case 'missing':
-        throw new NotFoundException('Item missing');
-      case 'mapped':
-        throw new NotFoundError('diagnostic', {
-          response: { message: 'Record missing' },
-          logger: false,
-          eventEmitter: false,
-        });
-      case 'domainWithStatus':
-        throw Object.assign(
-          new YalcDomainError('RECORD_MISSING', 'Record missing'),
-          {
-            getStatus: () => 404,
-          },
-        );
-      case 'domain500':
-      case 'domain503':
-        throw Object.assign(new YalcDomainError('UNAVAILABLE', 'Try again'), {
-          getStatus: () => (kind === 'domain500' ? 500 : 503),
-        });
+      case 'raw503':
+        throw new ServiceUnavailableException('private Nest diagnostic');
       case 'domain':
         throw new YalcDomainError('UNAVAILABLE', 'Try again', {
           data: 'diagnostic',
@@ -125,20 +140,34 @@ class ExampleResolver {
       case 'type':
         throw new TypeError('diagnostic');
       default:
-        throw new Error('diagnostic');
+        throw new TypeError('Unknown test case');
     }
   }
 }
 
 @Controller()
 class ExampleController {
-  @Get('missing')
-  missing() {
-    throw new NotFoundException('Item missing');
+  @Post('validate')
+  validate(@Body() input: Envelope) {
+    return input;
   }
 }
 
-@Module({ providers: [ExampleResolver], controllers: [ExampleController] })
+@Module({
+  providers: [
+    ExampleResolver,
+    {
+      provide: YalcEventService,
+      inject: [EventEmitter2],
+      useFactory: (emitter: EventEmitter2) =>
+        new YalcEventService(
+          logger as unknown as ImprovedLoggerService,
+          emitter,
+        ),
+    },
+  ],
+  controllers: [ExampleController],
+})
 class ExampleModule {}
 
 const logger = {
@@ -185,12 +214,20 @@ registration.mockRestore();
 class ExampleApp {}
 
 let app: INestApplication;
+let bareApp: INestApplication;
 let bootstrap: AppBootstrap;
-beforeAll(async () => {
+const onRecordFailed = jest.fn();
+const onDefaultError = jest.fn();
+
+async function createApp() {
   const module = await Test.createTestingModule({
     imports: [ExampleApp],
   }).compile();
-  app = module.createNestApplication();
+  return module.createNestApplication();
+}
+
+beforeAll(async () => {
+  app = await createApp();
   bootstrap = new AppBootstrap('conf', ExampleApp, {
     skipMultiServerCheck: true,
   });
@@ -199,19 +236,53 @@ beforeAll(async () => {
   jest.spyOn(bootstrap, 'getModule').mockReturnValue(ExampleApp);
   await bootstrap.applyBootstrapGlobals();
   await app.init();
+  const emitter = app.get(EventEmitter2);
+  emitter.on('record.failed', onRecordFailed);
+  getYalcGlobalEventEmitter().on(ON_DEFAULT_ERROR_EVENT, onDefaultError);
+  bareApp = await createApp();
+  await bareApp.init();
 });
 beforeEach(() => jest.clearAllMocks());
 afterAll(async () => {
+  getYalcGlobalEventEmitter().off(ON_DEFAULT_ERROR_EVENT, onDefaultError);
+  await bareApp?.close();
   await app?.close();
   bootstrap?.closeCleanup();
 });
 
-async function execute(query: string, variables = {}) {
-  const result = await request(app.getHttpServer())
+async function execute(query: string, variables = {}, server = app) {
+  const result = await request(server.getHttpServer())
     .post('/graphql')
     .send({ query, variables });
   expect(result.body.errors).toHaveLength(1);
   return result.body.errors[0];
+}
+
+test.each([
+  [404, 'NOT_FOUND', 'log'],
+  [429, 'TOO_MANY_REQUESTS', 'warn'],
+  [503, 'SERVICE_UNAVAILABLE', 'error'],
+] as const)(
+  'logs and emits a YalcEventService %i once',
+  async (status, code, level) => {
+    const error = await execute(`{ eventFailure(status: ${status}) }`);
+    expectLogs(level);
+    expect(onRecordFailed).toHaveBeenCalledTimes(1);
+    expect(onRecordFailed).toHaveBeenCalledWith(
+      expect.objectContaining({ eventName: 'record.failed', level }),
+    );
+    expect(onDefaultError).not.toHaveBeenCalled();
+    expect(error).toEqual({
+      message: 'Public failure',
+      extensions: { code, path: ['eventFailure'] },
+    });
+  },
+);
+
+function expectLogs(level?: 'log' | 'warn' | 'error') {
+  expect(logger.log).toHaveBeenCalledTimes(level === 'log' ? 1 : 0);
+  expect(logger.warn).toHaveBeenCalledTimes(level === 'warn' ? 1 : 0);
+  expect(logger.error).toHaveBeenCalledTimes(level === 'error' ? 1 : 0);
 }
 
 test.each([
@@ -244,50 +315,114 @@ test.each([
       extensions: { code },
     });
     expect(error.message).not.toContain('Did you mean');
-    expect(logger.warn).toHaveBeenCalledTimes(1);
-    expect(logger.error).not.toHaveBeenCalled();
+    expectLogs();
   },
 );
 
-test.each([
-  ['logged', 'Record missing', 'NOT_FOUND'],
-  ['userInput', 'Invalid input', 'BAD_USER_INPUT'],
-  ['custom', 'Choose another name', 'NAME_TAKEN'],
-  ['missing', 'Item missing', 'NOT_FOUND'],
-  ['mapped', 'Record missing', 'NOT_FOUND'],
-  ['domainWithStatus', 'Record missing', 'NOT_FOUND'],
-  ['domain500', 'Try again', 'INTERNAL_SERVER_ERROR'],
-  ['domain503', 'Try again', 'SERVICE_UNAVAILABLE'],
-  ['domain', 'Try again', 'INTERNAL_SERVER_ERROR'],
-  ['type', 'Internal server error', 'INTERNAL_SERVER_ERROR'],
-  ['unexpected', 'Internal server error', 'INTERNAL_SERVER_ERROR'],
-])('formats and logs %s once', async (kind, message, code) => {
-  const error = await execute('{ example(kind: "' + kind + '") }');
-  expect(error).toEqual({ message, extensions: { code, path: ['example'] } });
-  const serverError =
-    code === 'INTERNAL_SERVER_ERROR' || code === 'SERVICE_UNAVAILABLE';
-  expect(logger.error).toHaveBeenCalledTimes(serverError ? 1 : 0);
-  expect(logger.warn).toHaveBeenCalledTimes(serverError ? 0 : 1);
+test('logs a GraphQL output coercion failure outside the Nest filter', async () => {
+  const error = await execute('{ invalidOutput }');
+  expect(error).toEqual({
+    message: 'Internal server error',
+    extensions: { code: 'INTERNAL_SERVER_ERROR', path: ['invalidOutput'] },
+  });
+  expectLogs('error');
 });
 
-test.each(['validateContact', 'defaultContact'])(
-  'formats constraint messages from %s',
-  async (field) => {
-    const error = await execute(
-      '{ ' + field + '(input: {email: "invalid", name: "x"}) }',
-    );
-    expect(error).toEqual({
-      message: 'Enter an email, Name too short',
-      extensions: { code: 'BAD_REQUEST', path: [field] },
-    });
-    expect(logger.warn).toHaveBeenCalledTimes(1);
-    expect(logger.error).not.toHaveBeenCalled();
+test('logs an Apollo context creation failure outside the Nest filter', async () => {
+  app.get(EventEmitter2).once(AppEvents.BEFORE_GQL_CONTEXT_MIDDLEWARE, () => {
+    throw new Error('private context diagnostic');
+  });
+  const error = await execute('{ invalidOutput }');
+  expect(error).toEqual({
+    message: 'Internal server error',
+    extensions: { code: 'INTERNAL_SERVER_ERROR' },
+  });
+  expectLogs('error');
+});
+
+test.each([
+  ['with bootstrap filters', () => app],
+  ['without bootstrap filters', () => bareApp],
+] as const)('logs a resolver TypeError once %s', async (_label, server) => {
+  const error = await execute('{ example(kind: "type") }', {}, server());
+  expect(error).toEqual({
+    message: 'Internal server error',
+    extensions: { code: 'INTERNAL_SERVER_ERROR', path: ['example'] },
+  });
+  expectLogs('error');
+});
+
+test.each([
+  ['userInput', 'Invalid input', 'BAD_USER_INPUT', 'error'],
+  ['custom', 'Choose another name', 'NAME_TAKEN', 'error'],
+  ['raw503', 'Internal server error', 'INTERNAL_SERVER_ERROR', undefined],
+  ['domain', 'Try again', 'INTERNAL_SERVER_ERROR', 'error'],
+] as const)(
+  'formats %s and leaves resolver logging to Nest',
+  async (kind, message, code, level) => {
+    const error = await execute(`{ example(kind: "${kind}") }`);
+    expect(error).toEqual({ message, extensions: { code, path: ['example'] } });
+    expectLogs(level);
   },
 );
 
-test('keeps Nest HTTP exception handling', async () => {
+test('summarizes the default Nest validation-pipe messages in GraphQL', async () => {
+  const error = await execute(
+    '{ defaultContact(input: {email: "invalid", name: "x"}) }',
+  );
+  expect(error).toEqual({
+    message: 'Enter an email, Name too short',
+    extensions: { code: 'BAD_REQUEST', path: ['defaultContact'] },
+  });
+  expectLogs();
+});
+
+test('summarizes nested and message-named validation constraints in GraphQL', async () => {
+  const error = await execute(
+    '{ validateEnvelope(input: {message: "x", contact: {email: "invalid", name: "x"}}) }',
+  );
+  expect(error).toEqual({
+    message: 'Enter a message, Enter an email, Name too short',
+    extensions: { code: 'BAD_REQUEST', path: ['validateEnvelope'] },
+  });
+  expectLogs();
+});
+
+test('keeps the original REST validation field map', async () => {
+  const input = { message: 'x', contact: { email: 'invalid', name: 'x' } };
   const response = await request(app.getHttpServer())
-    .get('/missing')
-    .expect(404);
-  expect(response.body.message).toBe('Item missing');
+    .post('/validate')
+    .send(input)
+    .expect(400);
+  expect(response.body).toEqual({
+    message: {
+      target: input,
+      value: 'x',
+      property: 'message',
+      children: [],
+      constraints: { minLength: 'Enter a message' },
+    },
+    contact: {
+      target: input,
+      value: input.contact,
+      property: 'contact',
+      children: [
+        {
+          target: input.contact,
+          value: 'invalid',
+          property: 'email',
+          children: [],
+          constraints: { isEmail: 'Enter an email' },
+        },
+        {
+          target: input.contact,
+          value: 'x',
+          property: 'name',
+          children: [],
+          constraints: { minLength: 'Name too short' },
+        },
+      ],
+    },
+  });
+  expectLogs();
 });

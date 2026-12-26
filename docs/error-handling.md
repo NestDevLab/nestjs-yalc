@@ -197,50 +197,26 @@ See [Event helper return values](./event-manager-event.md#return-values).
 
 ## GraphQL responses
 
-Install the optional peer `@nestjs-yalc/graphql` when using the GraphQL
-entry. The integration requires it at runtime, along with `graphql`.
+In production, `AppDependencyFactory` returns the public message, `extensions.code`
+and any available field path in `extensions.path`. Clients that read exception
+details or other extensions must update. The `isDev` and `isTest` flags retain
+detailed formatting. The GraphQL integration uses the optional
+`@nestjs-yalc/graphql` peer.
 
-`AppDependencyFactory` reads the consuming application's `isDev` and
-`isTest` flags. Either flag enables detailed formatting. Set both to
-`false` in production. Avoid `isDev: process.env.NODE_ENV !== 'production'`
-because an unset or unfamiliar environment would enable detailed responses.
-Prefer explicit checks for `development` and `test`.
+- `DefaultError` exposes its public response at every status. For example, a
+  YALC 503 returns `SERVICE_UNAVAILABLE`. Raw Nest 5xx and unexpected failures
+  return `Internal server error` with `INTERNAL_SERVER_ERROR`.
+- An unmapped `YalcDomainError` returns `safeMessage` with
+  `INTERNAL_SERVER_ERROR`. A `GraphQLError` can expose a public message using a
+  valid `extensions.code`.
+- Raw HTTP 4xx responses use status-derived codes. GraphQL validation-pipe
+  errors summarize nested constraints. REST keeps the existing validation body.
+- Apollo keeps parse, schema-validation and variable messages and hides schema
+  suggestions in production. These request failures produce no framework log.
 
-Production responses contain a message, `extensions.code` and, when available,
-`extensions.path` with field names and list indices. These changes apply to
-the production formatter configured by `AppDependencyFactory`.
-
-**What can break**
-
-- Production GraphQL errors no longer include `extensions.exception` or internal details.
-- In production, every HTTP 4xx exception now gets a code based on its status instead of `INTERNAL_SERVER_ERROR`. HTTP 400 errors, including validation failures, now use `BAD_REQUEST`. Other mappings include 401 → `UNAUTHENTICATED`, 403 → `FORBIDDEN`, 404 → `NOT_FOUND`, 409 → `CONFLICT` and 422 → `BAD_USER_INPUT`.
-- Unexpected failures and HTTP 5xx exceptions now return `Internal server error` instead of the raw message. Domain errors mapped to 5xx keep their safe message and use their own status code, such as `SERVICE_UNAVAILABLE` for 503.
-- GraphQL validation pipe errors now show a summary of the failed constraints instead of `Bad Request Exception`.
-- Production errors no longer include schema suggestions such as “Did you mean ...”.
-- REST validation responses add a `message` string. If a DTO field named `message` fails validation, the entire field map moves under `errors`, including `errors.message`.
-- When GraphQL modules are present, `AppDependencyFactory` now registers a global `APP_FILTER`. If you use custom global filters, check their registration order. It determines which filter handles an exception first.
-
-**Choosing client messages**
-
-Apollo keeps parse, schema-validation and variable messages. Variable
-coercion and user-input errors keep `BAD_USER_INPUT`. Treat messages on
-explicit `GraphQLError` and YALC `GqlError` instances as public. Use a
-GraphQL identifier for a custom code.
-
-For HTTP 4xx exceptions, including `DefaultError` subclasses, provide a
-client-facing response string or a `message` string or string array.
-The formatter joins arrays with commas. The application validation pipe
-includes nested constraints in its summary. Write constraint messages for
-clients and avoid interpolating submitted values.
-
-Domain errors keep `YalcDomainError.safeMessage` and use the HTTP status
-returned by `getStatus()` when available. A missing adapter mapping defaults
-to `INTERNAL_SERVER_ERROR`. The domain code stays internal.
-
-**Logging**
-
-The production formatter logs client errors at `warn` and unexpected failures
-at `error`. It logs domain errors at `error` for statuses of 500 or higher
-and for missing mappings. It skips errors already logged by `DefaultError`.
-Include both the imports and providers returned by `AppDependencyFactory` so
-Nest forwards resolver exceptions to the formatter without a second log entry.
+Resolver logging follows Nest and any bound filters. Apollo logs masked context
+failures and uncoded GraphQL output coercion errors at error level. An uncoded
+resolver `GraphQLError` can be logged by both Nest and Apollo, while ordinary
+exceptions from output serialization are indistinguishable from resolver
+exceptions and are skipped by the plugin. Raw Nest `HttpException` instances
+are logged only when `HttpExceptionFilter` is bound.

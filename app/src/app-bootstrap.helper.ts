@@ -1,6 +1,6 @@
-import { AppSystemExceptionFilter } from './graphql-exception.filter.js';
-import { validationException } from './validation-error.js';
+import { SystemExceptionFilter } from '@nestjs-yalc/errors/filters/index.js';
 import {
+  BadRequestException,
   ExceptionFilter,
   NestApplicationOptions,
   ValidationPipe,
@@ -167,7 +167,13 @@ export class AppBootstrap<
         transform: true,
         transformOptions: { enableImplicitConversion: false },
         validateCustomDecorators: true,
-        exceptionFactory: validationException,
+        exceptionFactory: (errors) => {
+          const errorMessages: { [key: string]: any } = {};
+          errors.forEach((error) => {
+            errorMessages[error.property] = error;
+          });
+          return new BadRequestException(errorMessages);
+        },
         ...(options?.validationPipeOptions ?? {}),
       }),
     );
@@ -184,7 +190,7 @@ export class AppBootstrap<
      * @todo refactor using a factory function to share with all services
      */
     const filters = [
-      new AppSystemExceptionFilter(this.loggerService),
+      new SystemExceptionFilter(this.loggerService),
       ...(options?.filters ?? []),
     ];
     this.getApp().useGlobalFilters(...filters);

@@ -2,11 +2,6 @@
 
 import { ImportType } from '@nestjs-yalc/interfaces/nestjs.type.js';
 import { Logger, ModuleMetadata, Provider } from '@nestjs/common';
-import { APP_FILTER } from '@nestjs/core';
-import {
-  formatterLogs,
-  GraphQLExceptionFilter,
-} from './graphql-exception.filter.js';
 import { HttpModule } from '@nestjs/axios';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { GraphQLSchema } from 'graphql';
@@ -28,6 +23,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter';
 import { IServiceConf } from './conf.type.js';
 import { createGraphQLErrorFormatter } from './graphql-error-formatter.js';
+import { maskedGraphQLFaultLogger } from './masked-graphql-fault-logger.plugin.js';
 // import { AppLoggerModule } from '@nestjs-yalc/logger/app-logger.module.js';
 import { TypeORMLogger } from '@nestjs-yalc/logger/typeorm-logger.js';
 import { CURAPP_CONF_ALIAS } from './def.const.js';
@@ -169,7 +165,6 @@ export function AppDependencyFactory(
   }
 
   if (gqlModules.length) {
-    providers.push({ provide: APP_FILTER, useClass: GraphQLExceptionFilter });
     imports.push(
       GraphQLModule.forRootAsync<ApolloFederationDriverConfig>({
         driver: ApolloFederationDriver,
@@ -181,9 +176,10 @@ export function AppDependencyFactory(
           gqlPluginList: ApolloServerPlugin[],
         ) => {
           const conf = configService.get<IServiceConf>(CURAPP_CONF_ALIAS);
+          const production = !conf?.isDev && !conf?.isTest;
           return {
             autoSchemaFile: true,
-            hideSchemaDetailsFromClientErrors: !conf?.isDev && !conf?.isTest,
+            hideSchemaDetailsFromClientErrors: production,
             buildSchemaOptions,
             // can cause performance issues (https://docs.nestjs.com/graphql/other-features#execute-enhancers-at-the-field-resolver-level)
             // be careful
@@ -252,10 +248,13 @@ export function AppDependencyFactory(
                 request,
                 response: reply,
                 ...rest,
-                [formatterLogs]: !conf?.isDev && !conf?.isTest,
               };
             },
-            plugins: [new GqlComplexityPlugin(), ...gqlPluginList],
+            plugins: [
+              new GqlComplexityPlugin(),
+              ...(production ? [maskedGraphQLFaultLogger] : []),
+              ...gqlPluginList,
+            ],
           };
         },
         inject: [
