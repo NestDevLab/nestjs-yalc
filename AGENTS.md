@@ -7,6 +7,16 @@
 - Documentation discipline: whenever you add or change meaningful behavior, update existing docs or create new ones that reflect the change (usage, rationale, examples) before handing off.
 - Language: write everything in English (code, comments, docs, commit messages, etc.); use non-English only for domain-specific names that cannot be translated.
 
+## Before writing code
+
+For a new feature, tool or public behavior, answer these questions first:
+
+1. Do Nest, Apollo or a standard tool already do this? Check the installed version, not memory.
+2. Does the same rule apply elsewhere, for example in both REST and GraphQL? If so, put it in one place.
+3. What is the smallest version that solves the actual problem, and who uses it today?
+
+Send the answers and the proposed design to the maintainer, and wait for approval before writing the code. A fix that keeps the existing design does not need this step.
+
 ## Error handling and logging
 
 - Cores raise `YalcDomainError`; only Nest adapters map it through `YalcEventService`.
@@ -30,6 +40,7 @@
 - A pull request is not ready to merge until the full `npm run ci:checks` suite and every relevant focused test pass on its current head.
 - Every pull request requires an independent approving review after the latest push. The author and the person who made the latest push cannot satisfy that review.
 - Review the actual diff and affected contracts, not only the pull request description. At minimum assess correctness, failure and concurrency paths, public API compatibility, security and data handling, test strength, documentation, and migration or rollout impact.
+- Review the design before the details. Report a change that duplicates a framework feature, repeats a rule or exceeds the problem as a blocking finding, even when its code is correct.
 - Resolve every blocking finding and every review conversation, then repeat the review against the updated head. A checklist-only or summary-only review is insufficient.
 - Merge only through the protected `dev` branch after GitHub reports all required checks, approval, and conversation-resolution gates satisfied.
 - Record validation and review evidence in the pull request using the repository template.

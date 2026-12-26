@@ -4,6 +4,10 @@
 
 <!-- One coherent outcome. Link an existing issue or stack when applicable. -->
 
+## Design
+
+<!-- What Nest, Apollo or a standard tool already provides, where else the rule applies, and why this is the smallest version. Link the maintainer's approval. For a fix that keeps the existing design, write "unchanged". -->
+
 ## Risk and compatibility
 
 <!-- Cover public API, data, security, concurrency, migration, and rollout impact. Use "none" only after checking. -->
