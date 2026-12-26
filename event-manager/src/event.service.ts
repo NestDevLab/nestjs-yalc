@@ -20,6 +20,7 @@ import {
   resolveLoggerOption,
 } from './event.js';
 import { type ImprovedLoggerService } from '@nestjs-yalc/logger';
+import { maskDataInObject } from '@nestjs-yalc/logger/logger.helper.js';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { EventNameFormatter } from './emitter.js';
 import {
@@ -52,6 +53,7 @@ import { HttpStatusCodes } from '@nestjs-yalc/utils/http.helper.js';
 import { httpStatusCodeToErrors } from '@nestjs-yalc/errors/http-status-code-to-errors.js';
 import { isClass } from '@nestjs-yalc/utils/class.helper.js';
 import { err, Err, ok } from 'neverthrow';
+import { cloneDeepWith, isPlainObject } from 'lodash-es';
 import { type PromiseResult } from './event-result.types.js';
 
 export interface IEventServiceOptions<
@@ -253,16 +255,30 @@ export class YalcEventService<
     mapping: DomainErrorMapping<C>,
     options?: IErrorBasedMethodOptions<TErrorOptions>,
   ): DefaultError {
-    const httpOptions: IErrorEventOptions<TFormatter> = {
-      cause: error,
-      data: error.data,
-      ...options,
-      response: { message: error.safeMessage, ...options?.response },
+    const { eventName = error.code, mask, ...eventOptions } = { ...options };
+    const status = Object.hasOwn(mapping, error.code)
+      ? mapping[error.code]
+      : undefined;
+    const data = cloneDeepWith(error.data, (value) =>
+      Array.isArray(value) || isPlainObject(value) ? undefined : value,
+    );
+    const response = {
+      ...options?.response,
+      message: options?.response?.message ?? error.safeMessage,
     };
+    delete response.statusCode;
+
     return this.errorHttp(
-      options?.eventName ?? error.code,
-      mapping[error.code] ?? InternalServerError.defaultStatusCode,
-      httpOptions as TErrorOptions,
+      [eventName] as Parameters<TFormatter>,
+      status ?? InternalServerError.defaultStatusCode,
+      {
+        ...eventOptions,
+        errorClass: undefined,
+        cause: error,
+        // Mask before the event path constructs the error from these diagnostics.
+        data: mask ? maskDataInObject(data, mask) : data,
+        response,
+      } as TErrorOptions,
     );
   }
 

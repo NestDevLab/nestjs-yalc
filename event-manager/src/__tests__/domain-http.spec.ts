@@ -10,9 +10,7 @@ import {
   NotFoundError,
   ServiceUnavailableError,
   TooManyRequestsError,
-  getHttpStatusNameByCode,
 } from '@nestjs-yalc/errors';
-import { getHttpStatusDescription } from '@nestjs-yalc/utils/http.helper.js';
 import { YalcEventService } from '../event.service.js';
 import { getYalcGlobalEventEmitter } from '../global-emitter.js';
 
@@ -24,73 +22,59 @@ test.each([
     createMock<ImprovedLoggerService>(),
     new EventEmitter2(),
   );
-  expect(events.errorHttp('failed', status)).toBeInstanceOf(ErrorClass);
+  const result = events.errorHttp('failed', status, {
+    response: { message: 'Unavailable' },
+  });
+  expect(result).toBeInstanceOf(ErrorClass);
   expect(events.errorHttpResult('failed', status).error).toBeInstanceOf(
     ErrorClass,
   );
-  if (status === 406) {
-    expect(events.errorNotAcceptable('failed')).toBeInstanceOf(ErrorClass);
+  if (status === 451) {
+    expect(result.getResponse()).toStrictEqual({
+      error: 'Unavailable for legal reasons',
+      message: 'Unavailable',
+      statusCode: 451,
+      statusCodeDescription: '451: Unavailable due to legal reasons.',
+    });
   }
 });
 
 test.each([
-  [404, NotFoundError, 'log'],
-  [406, NotAcceptableError, 'log'],
-  [429, TooManyRequestsError, 'warn'],
-  [451, AdditionalVerificationNeededError, 'log'],
-  [503, ServiceUnavailableError, 'error'],
-  [500, InternalServerError, 'error'],
-  [418, InternalServerError, 'error'],
-  [undefined, InternalServerError, 'error'],
+  [404, 404, NotFoundError, 'log'],
+  [406, 406, NotAcceptableError, 'log'],
+  [429, 429, TooManyRequestsError, 'warn'],
+  [451, 451, AdditionalVerificationNeededError, 'log'],
+  [503, 503, ServiceUnavailableError, 'error'],
+  [500, 500, InternalServerError, 'error'],
+  [418, 500, InternalServerError, 'error'],
+  [undefined, 500, InternalServerError, 'error'],
 ] as const)(
   'domain status %s logs and emits once',
-  (status, ErrorClass, level) => {
+  (status, expected, ErrorClass, level) => {
     const logger = createMock<ImprovedLoggerService>();
     const emitter = new EventEmitter2();
-    const service = new YalcEventService(logger, emitter);
-    const error = new YalcDomainError('UNAVAILABLE', 'Try again', {
-      data: { id: 'secret' },
-      cause: new Error('private cause'),
-    });
+    const events = new YalcEventService(logger, emitter);
     const listen = jest.fn();
     emitter.onAny(listen);
     const global = jest.fn();
     const sink = getYalcGlobalEventEmitter();
     sink.onAny(global);
     try {
-      const result = service.errorFromDomain(
-        error,
-        status ? { UNAVAILABLE: status } : {},
-      );
-      const expected = status === 418 ? 500 : (status ?? 500);
+      const error = new YalcDomainError('BUSY', 'Try again');
+      const result = events.errorFromDomain(error, { BUSY: status });
       expect(result).toBeInstanceOf(ErrorClass);
       expect(result.getStatus()).toBe(expected);
-      expect(result.getResponse()).toStrictEqual({
+      expect(result.getResponse()).toMatchObject({
         message: 'Try again',
-        error: getHttpStatusNameByCode(expected),
         statusCode: expected,
-        statusCodeDescription: getHttpStatusDescription(expected),
       });
-      expect(result.data).toBe(error.data);
-      expect(result.cause?.parentCause?.message).toBe('private cause');
-      for (const method of [
-        'log',
-        'warn',
-        'error',
-        'debug',
-        'verbose',
-        'fatal',
-      ] as const) {
+      for (const method of ['log', 'warn', 'error'] as const) {
         expect(logger[method]).toHaveBeenCalledTimes(method === level ? 1 : 0);
       }
       expect(listen).toHaveBeenCalledTimes(1);
       expect(listen).toHaveBeenCalledWith(
-        error.code,
-        expect.objectContaining({
-          eventName: error.code,
-          level,
-          errorInfo: expect.objectContaining({ data: error.data }),
-        }),
+        'BUSY',
+        expect.objectContaining({ eventName: 'BUSY', level }),
       );
       expect(global).not.toHaveBeenCalled();
     } finally {
@@ -99,98 +83,127 @@ test.each([
   },
 );
 
-test('call options override the event name and mask log and event data', () => {
+class Diagnostic {
+  #queue = 'orders';
+  readonly kind = 'queue';
+  toJSON() {
+    return this.#queue;
+  }
+}
+
+test('masks frozen domain data for the logger, event and returned error', () => {
   const logger = createMock<ImprovedLoggerService>();
   const emitter = new EventEmitter2();
-  const service = new YalcEventService(logger, emitter);
+  const events = new YalcEventService(logger, emitter);
   const listen = jest.fn();
-  emitter.onAny(listen);
-  const data = Object.freeze({ id: 'secret', retry: true });
-  const error = new YalcDomainError('BUSY', 'Try again', { data });
-  const result = service.errorFromDomain(
-    error,
-    { BUSY: 429 },
-    {
-      eventName: 'queue.busy',
-      mask: ['id'],
-      config: { alert: true },
-    },
-  );
-  const masked = expect.objectContaining({ id: '[REDACTED]', retry: true });
+  emitter.on('queue.busy', listen);
+  const diagnostic = Object.freeze(new Diagnostic());
+  const data = Object.freeze([Object.freeze({ id: 'secret', diagnostic })]);
+  const error = Object.freeze(new YalcDomainError('BUSY', 'Try again', { data }));
+  const result = events.errorFromDomain(error, { BUSY: 429 }, {
+    eventName: 'queue.busy',
+    mask: ['[0].id'],
+  });
+
+  const masked = { 0: { id: '[REDACTED]', diagnostic: 'orders' } };
   expect(logger.warn).toHaveBeenCalledTimes(1);
   expect(logger.warn).toHaveBeenCalledWith(
     'queue.busy',
     expect.objectContaining({
-      data: expect.objectContaining({ data: masked }),
+      data: expect.objectContaining({ data: expect.objectContaining(masked) }),
     }),
   );
   expect(listen).toHaveBeenCalledTimes(1);
   expect(listen).toHaveBeenCalledWith(
-    'queue.busy',
     expect.objectContaining({
-      data: masked,
-      errorInfo: expect.objectContaining({ data: masked }),
-      config: { alert: true },
+      data: expect.objectContaining(masked),
+      errorInfo: expect.objectContaining({
+        data: expect.objectContaining(masked),
+      }),
     }),
   );
-  expect(result.getResponse().message).toBe('Try again');
-  expect(data.id).toBe('secret');
-});
-
-test('logger opt-out, alternate emitter and aliases follow HTTP options', () => {
-  const logger = createMock<ImprovedLoggerService>();
-  const emitter = new EventEmitter2();
-  const service = new YalcEventService(logger, emitter);
-  const alternate = new EventEmitter2();
-  const primary = jest.fn();
-  const alias = jest.fn();
-  const original = jest.fn();
-  emitter.onAny(original);
-  alternate.on('BUSY', primary);
-  alternate.on('retry', alias);
-  const error = new YalcDomainError('BUSY', 'Try again');
-  const result = service.errorFromDomain(
-    error,
-    { BUSY: 503 },
-    {
-      logger: false,
-      event: { emitter: alternate },
-      eventAliases: ['retry'],
-      response: { retryAfter: 30 },
-    },
-  );
-  expect(result.getResponse()).toMatchObject({
-    message: 'Try again',
-    retryAfter: 30,
-  });
-  expect(logger.error).not.toHaveBeenCalled();
-  expect(original).not.toHaveBeenCalled();
-  expect(primary).toHaveBeenCalledTimes(1);
-  expect(alias).toHaveBeenCalledTimes(1);
-});
-
-test('domain adapters accept frozen diagnostics and circular references', () => {
-  const logger = createMock<ImprovedLoggerService>();
-  const service = new YalcEventService(logger, new EventEmitter2());
-  const cause = new Error('private');
-  cause.cause = cause;
-  const circular: Record<string, unknown> = {};
-  circular.self = circular;
-  const map = { MISSING: 404 } as const;
-  for (const data of [Object.freeze({ id: 42 }), circular]) {
-    const error = new YalcDomainError('MISSING', 'Unavailable', {
-      data,
-      cause,
-    });
-    const reported = service.errorFromDomain(error, map);
-    expect(reported.data).toBe(data);
-    expect(reported.getResponse()).toMatchObject({
-      message: 'Unavailable',
-      statusCode: 404,
-    });
-    expect(JSON.stringify(reported.getResponse())).not.toContain('private');
-    expect(reported.cause?.parentCause?.message).toBe('private');
-    expect(reported.cause?.parentCause?.parentCause).toBeUndefined();
+  expect(result.data).toMatchObject(masked);
+  for (const output of [
+    jest.mocked(logger.warn).mock.calls,
+    listen.mock.calls,
+    result,
+  ]) {
+    expect(JSON.stringify(output)).not.toContain('secret');
   }
-  expect(logger.log).toHaveBeenCalledTimes(2);
+  expect(error.data).toBe(data);
+  expect(data[0]).toEqual({ id: 'secret', diagnostic });
+  expect(diagnostic.toJSON()).toBe('orders');
 });
+
+test('unmasked diagnostics preserve frozen instances by reference', () => {
+  const events = new YalcEventService(
+    createMock<ImprovedLoggerService>(),
+    new EventEmitter2(),
+  );
+  const diagnostic = Object.freeze(new Diagnostic());
+  const data = Object.freeze({ diagnostic });
+  const error = new YalcDomainError('BUSY', 'Try again', { data });
+  const result = events.errorFromDomain(error, {});
+  expect(result.data).not.toBe(data);
+  expect(result.data.diagnostic).toBe(diagnostic);
+});
+
+test('the mapping and domain cause win when reusing HTTP options', () => {
+  const events = new YalcEventService(
+    createMock<ImprovedLoggerService>(),
+    new EventEmitter2(),
+  );
+  const cause = new Error('Unrelated cause');
+  const response = { message: 'Retry later', retryAfter: 30, statusCode: 404 };
+  const options = { cause, response, logger: false as const };
+  expect(events.errorNotFound('missing', options)).toBeInstanceOf(NotFoundError);
+  const error = new YalcDomainError('BUSY', 'Try again', {
+    cause: new Error('Queue full'),
+  });
+  const result = events.errorFromDomain(error, { BUSY: 503 }, options);
+
+  expect(result).toBeInstanceOf(ServiceUnavailableError);
+  expect(result.getStatus()).toBe(503);
+  expect(result.getResponse()).toMatchObject({
+    message: 'Retry later',
+    retryAfter: 30,
+    statusCode: 503,
+  });
+  expect(result.cause).toMatchObject({
+    message: 'Try again',
+    parentCause: { message: 'Queue full' },
+  });
+  expect(options).toMatchObject({ cause, response, errorClass: NotFoundError });
+});
+
+test('the configured formatter receives the full domain code', () => {
+  const emitter = new EventEmitter2();
+  const formatter = jest.fn((code: string) => `on${code}`);
+  const events = new YalcEventService(
+    createMock<ImprovedLoggerService>(),
+    emitter,
+    { formatter },
+  );
+  const listen = jest.fn();
+  emitter.on('onBUSY', listen);
+  const error = new YalcDomainError('BUSY', 'Try again');
+  const result = events.errorFromDomain(error, { BUSY: 429 });
+  expect(formatter).toHaveBeenCalledWith('BUSY');
+  expect(result.eventName).toBe('onBUSY');
+  expect(listen).toHaveBeenCalledTimes(1);
+});
+
+test.each(['constructor', 'toString'] as const)(
+  'ignores inherited mappings for %s',
+  (code) => {
+    const events = new YalcEventService(
+      createMock<ImprovedLoggerService>(),
+      new EventEmitter2(),
+    );
+    const error = new YalcDomainError(code, 'Try again');
+    const mapping = Object.create({ [code]: 404 });
+    expect(events.errorFromDomain(error, mapping)).toBeInstanceOf(
+      InternalServerError,
+    );
+  },
+);

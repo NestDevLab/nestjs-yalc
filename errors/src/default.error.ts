@@ -233,23 +233,17 @@ interface IFormattedCause {
 }
 
 export function formatCause(error?: any): IFormattedCause | undefined {
-  const seen = new Set<unknown>();
-  const root: IFormattedCause = {};
-  let tail = root;
-  while (error && !seen.has(error)) {
-    seen.add(error);
-    const formatted: IFormattedCause = {
-      ...error,
-      message: error.message ?? error.toString(),
-      stack: error.stack,
-      parentCause: undefined,
-      cause: undefined,
-    };
-    tail.parentCause = formatted;
-    tail = formatted;
-    error = error.cause;
+  if (!error) {
+    return undefined;
   }
-  return root.parentCause;
+
+  return {
+    ...error,
+    message: error.message ?? error.toString(),
+    stack: error.stack,
+    parentCause: error.cause ? formatCause(error.cause) : undefined,
+    cause: undefined,
+  };
 }
 
 export const DefaultErrorMixin = <
@@ -395,7 +389,7 @@ export const DefaultErrorMixin = <
       if (description) this.description = description;
       if (eventName) this.eventName = eventName;
 
-      // Event construction can pass the same diagnostics twice, including frozen objects.
+      // Event construction can pass the same diagnostics twice, including opaque instances.
       if (data && data !== this.data)
         this.data = deepMergeWithoutArrayConcat(this.data ?? {}, data);
 

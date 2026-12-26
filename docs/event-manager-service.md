@@ -58,13 +58,13 @@ HTTP-specific helpers:
 - `errorHttp(eventName, code, options?)`: map an HTTP status to a corresponding error class (fallback `InternalServerError`) and apply the appropriate logger level.
 - Dedicated methods for common statuses (each with `*Result` and `*FromFn` variants): `errorBadRequest`, `errorUnauthorized`, `errorPaymentRequired`, `errorForbidden`, `errorNotFound`, `errorMethodNotAllowed`, `errorNotAcceptable`, `errorConflict`, `errorGone`, `errorUnsupportedMediaType`, `errorUnprocessableEntity`, `errorTooManyRequests`, `errorInternalServerError`, `errorNotImplemented`, `errorBadGateway`, `errorServiceUnavailable`, `errorGatewayTimeout`.
 
-The domain helper uses the code as `eventName`, the domain error as `cause`,
-its diagnostics as `data` and its safe message as `response.message`.
-Call-level options override these defaults. Only add client-safe fields to
-`response`. By default the service logs once and emits one event. Use
-`mask` for paths within `data`, `config` for metadata, `event` to configure
-or disable emission and `eventAliases` for additional events. See the
-[domain mapping example](./error-handling.md#mapping-a-domain-error).
+The mapping looks up own properties and selects the HTTP class and status.
+The domain error supplies the cause and diagnostic data. The adapter copies
+plain objects and arrays before applying `mask` to diagnostic paths. The event
+name defaults to the domain code and is passed as one argument to the
+formatter. Like other HTTP helpers, this helper accepts an explicit
+`response.message` in place of `safeMessage`. Additional response fields must
+be client-safe. The returned body uses the mapped status code.
 
 HTTP helpers select the matching error class and apply the status-derived log level
 (500+ → error, 429 → warn, otherwise → log), including when a logger level is

@@ -1,4 +1,5 @@
 import { HttpStatus } from '@nestjs/common';
+import { HttpStatusCode } from 'axios';
 
 export enum ErrorsEnum {
   // 400 Client Errors
@@ -31,6 +32,8 @@ export enum ErrorsEnum {
 }
 
 export const getHttpStatusNameByCode = (code: number): string => {
+  if (code === HttpStatusCode.UnavailableForLegalReasons)
+    return ErrorsEnum.UNAVAILABLE_FOR_LEGAL_REASONS;
   const httpStatusEnumName = Object.entries(HttpStatus).find(
     ([, value]) => value === code,
   )?.[0];
