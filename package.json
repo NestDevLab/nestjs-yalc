@@ -13,8 +13,8 @@
   "homepage": "https://github.com/NestDevLab/nestjs-yalc#readme",
   "scripts": {
     "ci:checks": "npm run lint && npm run docs:packages:check && npm run build && npm run check:dependencies && npm run check:exports && npm run test:crud-gen:local-package && npm run test:cov && npm run test:e2e",
-    "check:dependencies": "depcruise --ignore-known --output-type err . examples/omnikernel/module",
-    "update:known-violations": "depcruise --baseline --baseline-mode shrink-only . examples/omnikernel/module",
+    "check:dependencies": "depcruise --ignore-known --output-type err .",
+    "update:known-violations": "depcruise --baseline --baseline-mode shrink-only .",
     "check:exports": "for dir in var/dist/*/; do publint run \"$dir\" --level warning || exit 1; done",
     "prebuild": "node ./scripts/clean-dist.mjs",
     "build": "tsc --project ./tsconfig.json && npm --prefix ./examples/omnikernel/module run build",

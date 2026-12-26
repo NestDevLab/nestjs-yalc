@@ -88,7 +88,7 @@ module.exports = {
   }),
   options: {
     exclude: {
-      path: '(^|/)(dist|node_modules|var)/|^([.]|examples/(?!omnikernel/module/))',
+      path: '(^|/)(dist|node_modules|var)/|^[.]',
     },
     tsPreCompilationDeps: 'specify',
     tsConfig: { fileName: 'tsconfig.json' },
