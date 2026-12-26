@@ -194,3 +194,28 @@ aliases, and rejects with a listener failure if any awaited listener fails.
 Explicit `event.await: false` opts out; object aliases select their own `await`.
 `*FromFn` methods wait for their callback, not for error event listeners.
 See [Event helper return values](./event-manager-event.md#return-values).
+
+## GraphQL responses
+
+In production, `AppDependencyFactory` returns the public message, `extensions.code`
+and any available field path in `extensions.path`. Clients that read exception
+details or other extensions must update. The `isDev` and `isTest` flags retain
+detailed formatting. The GraphQL integration uses the optional
+`@nestjs-yalc/graphql` peer.
+
+- `DefaultError` exposes its public message at every status, including joined
+  message arrays. Raw Nest 5xx and unexpected failures use a generic response.
+- An unmapped `YalcDomainError` returns `safeMessage` with
+  `INTERNAL_SERVER_ERROR`. A `GraphQLError` exposes its message when it sets
+  its own valid code other than `INTERNAL_SERVER_ERROR`. This includes coded
+  errors thrown by libraries, so wrap them when their message is internal.
+- Raw HTTP 4xx responses use status-derived codes. GraphQL validation-pipe
+  errors summarize nested constraints. REST keeps the existing validation body.
+- Apollo keeps parse, schema-validation and variable messages and hides schema
+  suggestions in production. These request failures produce no framework log.
+
+Resolver logging follows Nest and any bound filters. `AppDependencyFactory` logs masked context
+failures, including raw Nest 5xx errors, at error level. In production, errors
+raised while serializing a resolver's result return a generic message, and the
+framework leaves them unlogged as on `dev`, so applications can add an Apollo
+plugin to log them.

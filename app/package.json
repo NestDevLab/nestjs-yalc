@@ -19,6 +19,15 @@
     "dist"
   ],
   "dependencies": {
+    "@nestjs-yalc/interfaces": "^1.3.3",
     "tslib": "^2.6.3"
+  },
+  "peerDependencies": {
+    "@nestjs-yalc/graphql": "^1.3.4"
+  },
+  "peerDependenciesMeta": {
+    "@nestjs-yalc/graphql": {
+      "optional": true
+    }
   }
 }
