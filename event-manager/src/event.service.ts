@@ -253,15 +253,16 @@ export class YalcEventService<
     mapping: DomainErrorMapping<C>,
     options?: IErrorBasedMethodOptions<TErrorOptions>,
   ): DefaultError {
+    const httpOptions: IErrorEventOptions<TFormatter> = {
+      cause: error,
+      data: error.data,
+      ...options,
+      response: { message: error.safeMessage, ...options?.response },
+    };
     return this.errorHttp(
       options?.eventName ?? error.code,
       mapping[error.code] ?? InternalServerError.defaultStatusCode,
-      {
-        cause: error,
-        data: error.data,
-        ...options,
-        response: { message: error.safeMessage, ...options?.response },
-      } as TErrorOptions,
+      httpOptions as TErrorOptions,
     );
   }
 
