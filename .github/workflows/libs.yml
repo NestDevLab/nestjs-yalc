@@ -68,8 +68,6 @@ jobs:
         uses: ./.github/actions/build
 
       - name: Check workspace dependencies and built exports
-        env:
-          PACKAGE_GRAPH_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD' }}
         run: |
-          npm run test:package-graph
-          npm run check:package-graph
+          npm run check:dependencies
+          npm run check:exports

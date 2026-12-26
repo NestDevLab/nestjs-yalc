@@ -27,6 +27,22 @@ The reviewer must inspect the code and relevant surrounding contracts. The revie
 
 Approval is invalidated by a later push. The updated head must be reviewed again. Self-review, checklist-only review, and review of a stale commit do not satisfy this policy.
 
+## Package dependencies and exports
+
+Keep dependencies in the same or a lower layer:
+
+1. Shared types, interfaces and utilities
+2. Logger core and GraphQL primitives
+3. Errors
+4. Event manager
+5. Database helpers
+6. CrudGen (including data loading), audit and health
+7. Application wiring and adapters such as API Strategy and observability
+
+`npm run check:dependencies` runs [dependency-cruiser](https://github.com/sverweij/dependency-cruiser) on production source. It rejects undeclared workspace dependencies, imports that reach another package without its published name, and imports of a package that already depends on the importing one. After a build, `npm run check:exports` runs [publint](https://publint.dev) on each package.
+
+`.dependency-cruiser-known-violations.json` lists the violations that existed when the check was introduced. After fixing one, run `npm run update:known-violations`. A pull request must not add entries, so review every change to this file. The checks do not detect a removed export. Review removals as breaking changes.
+
 ## Enforcement
 
 The repository is Git-tracked and AI-managed through Syncwheel. GitHub branch protection on `dev` requires the repository CI checks, one approving review, approval after the latest push, and resolved conversations. Administrators are subject to the same branch rules.
