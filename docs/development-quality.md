@@ -31,7 +31,7 @@ Approval is invalidated by a later push. The updated head must be reviewed again
 
 These checks need Node 24, the version used by CI.
 
-Packages have one fixed order, listed at the top of `.dependency-cruiser.cjs`. A package may import only packages listed before it. Once the known violations are fixed, no cycle can remain. Add a new workspace to that list in the position its dependencies allow.
+Packages have one fixed order, listed at the top of `.dependency-cruiser.cjs`. At runtime, a package may import only packages listed before it. Once the known violations are fixed, no runtime cycle can remain. Type-only imports may go against the order, but must be declared. Add a new workspace to that list in the position its dependencies allow.
 
 `npm run check:dependencies` runs [dependency-cruiser](https://github.com/sverweij/dependency-cruiser) on production source. It rejects runtime imports that break the order, undeclared workspace dependencies, and imports that leave a package without using a published name. After a build, `npm run check:exports` runs [publint](https://publint.dev) on each package.
 
