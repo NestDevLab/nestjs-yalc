@@ -1,8 +1,5 @@
 import type { YalcDomainError } from '@nestjs-yalc/errors/domain';
-import {
-  domainHttpOptions,
-  type DomainErrorMapping,
-} from '@nestjs-yalc/errors/domain-http.js';
+import type { DomainErrorMapping } from '@nestjs-yalc/errors/domain-http.js';
 import { Injectable, LogLevel } from '@nestjs/common';
 import {
   eventLogAsync,
@@ -254,13 +251,17 @@ export class YalcEventService<
   public errorFromDomain<C extends string>(
     error: YalcDomainError<C>,
     mapping: DomainErrorMapping<C>,
+    options?: IErrorBasedMethodOptions<TErrorOptions>,
   ): DefaultError {
-    const { errorClass, ...options } = domainHttpOptions(error, mapping);
-    return this.reportHttpError(
-      error.code,
-      errorClass.defaultStatusCode,
-      errorClass,
-      options,
+    return this.errorHttp(
+      options?.eventName ?? error.code,
+      mapping[error.code] ?? InternalServerError.defaultStatusCode,
+      {
+        cause: error,
+        data: error.data,
+        ...options,
+        response: { message: error.safeMessage, ...options?.response },
+      } as TErrorOptions,
     );
   }
 
@@ -273,23 +274,11 @@ export class YalcEventService<
     options?: TErrorOptions,
   ): any {
     const httpCode: HttpStatusCodes = errorCode;
-    return this.reportHttpError(
-      eventName,
-      errorCode,
-      httpStatusCodeToErrors[httpCode] ?? InternalServerError,
-      options,
-    );
-  }
-
-  private reportHttpError(
-    eventName: Parameters<TFormatter> | string,
-    errorCode: number,
-    selectedError: typeof DefaultError,
-    options?: IErrorEventOptions<TFormatter>,
-  ) {
+    const selectedError =
+      httpStatusCodeToErrors[httpCode] ?? InternalServerError;
     const mergedOptions = this.applyLoggerLevel(
       applyAwaitOption(this.buildErrorOptions(options, selectedError)),
-      getLogLevelByStatus(errorCode),
+      getLogLevelByStatus(selectedError.defaultStatusCode),
     );
     return this._error(eventName, mergedOptions);
   }
@@ -299,14 +288,7 @@ export class YalcEventService<
     errorCode: number,
     options?: TErrorOptions,
   ): Err<never, DefaultError> {
-    const httpCode: HttpStatusCodes = errorCode;
-    const selectedError: DefaultError =
-      httpStatusCodeToErrors[httpCode] ?? InternalServerError;
-    const mergedOptions = this.applyLoggerLevel(
-      applyAwaitOption(this.buildErrorOptions(options, selectedError)),
-      getLogLevelByStatus(errorCode),
-    );
-    return err(this._error(eventName, mergedOptions));
+    return err(this.errorHttp(eventName, errorCode, options));
   }
 
   /**

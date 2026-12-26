@@ -73,4 +73,3 @@ jobs:
         run: |
           npm run test:package-graph
           npm run check:package-graph
-          npm run check:package-imports

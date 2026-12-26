@@ -207,7 +207,7 @@ const getModuleSpecifiers = (filePath) => {
   return Array.from(specifiers);
 };
 
-export const unwrapExportTarget = (target) => {
+const unwrapExportTarget = (target) => {
   if (typeof target === 'string') return target;
   if (Array.isArray(target)) {
     return target.map(unwrapExportTarget).find(Boolean);
@@ -263,12 +263,8 @@ const resolveFile = (candidate) => {
   return candidates.find((filePath) => fs.existsSync(filePath));
 };
 
-export const getRuntimeDependencyClosure = (
-  entryPackageName,
-  subpath = '',
-  dirs = getDistPackageDirs(),
-) => {
-  const packageEntries = dirs.map((pkgDir) => ({
+export const getRuntimeDependencyClosure = (entryPackageName) => {
+  const packageEntries = getDistPackageDirs().map((pkgDir) => ({
     pkgDir,
     pkg: readJson(path.join(pkgDir, 'package.json')),
   }));
@@ -281,7 +277,7 @@ export const getRuntimeDependencyClosure = (
     throw new Error(`Dist package not found: ${entryPackageName}`);
   }
 
-  const entryTarget = resolvePackageExport(entry, subpath);
+  const entryTarget = resolvePackageExport(entry, '');
   const entryFile = entryTarget
     ? resolveFile(path.resolve(entry.pkgDir, entryTarget))
     : undefined;
@@ -291,8 +287,6 @@ export const getRuntimeDependencyClosure = (
 
   const queue = [{ entry, filePath: entryFile }];
   const visitedFiles = new Set();
-  const runtimeImports = [];
-  const undeclared = new Set();
   const packageNames = new Set();
   const errors = new Set();
   const builtins = new Set([
@@ -329,13 +323,12 @@ export const getRuntimeDependencyClosure = (
       if (builtins.has(specifier)) continue;
 
       const dependencyName = getPackageDependencyName(specifier);
-      runtimeImports.push({ importer: current.entry.pkg.name, dependencyName });
       const isSelfImport = dependencyName === current.entry.pkg.name;
       const isDeclared = dependencyBlocks.some(
         (block) => current.entry.pkg[block]?.[dependencyName],
       );
       if (!isSelfImport && !isDeclared) {
-        undeclared.add(
+        errors.add(
           `${current.entry.pkg.name} imports undeclared runtime dependency ${dependencyName} from ${path.relative(
             current.entry.pkgDir,
             current.filePath,
@@ -360,11 +353,9 @@ export const getRuntimeDependencyClosure = (
   }
 
   return {
-    dependencyErrors: [...errors, ...undeclared].sort(),
-    resolutionErrors: [...errors].sort(),
+    errors: Array.from(errors).sort(),
     packageNames: Array.from(packageNames).sort(),
     visitedFiles: Array.from(visitedFiles).sort(),
-    runtimeImports,
   };
 };
 

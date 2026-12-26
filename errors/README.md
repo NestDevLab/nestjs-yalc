@@ -40,4 +40,24 @@ throw new BadRequestError('user.invalidEmail', {
 
 `@nestjs-yalc/errors/domain` re-exports `YalcDomainError` and `isYalcDomainError`
 from `@nestjs-yalc/interfaces/domain-error` without loading the HTTP error classes.
-Map known codes to HTTP errors through `YalcEventService` at the Nest boundary.
+In the core, throw `new YalcDomainError('MISSING', 'Item not found', { data })`.
+Keep the HTTP mapping in the Nest adapter.
+
+```ts
+import type { DomainErrorMapping } from '@nestjs-yalc/errors';
+import type { YalcDomainError } from '@nestjs-yalc/errors/domain';
+import type { YalcEventService } from '@nestjs-yalc/event-manager';
+
+const statuses = { MISSING: 404 } satisfies DomainErrorMapping<'MISSING'>;
+
+function report(error: YalcDomainError<'MISSING'>, events: YalcEventService): never {
+  throw events.errorFromDomain(error, statuses, { mask: ['itemId'] });
+}
+```
+
+`errorFromDomain` uses `errorHttp` to log, emit and return the matching
+`DefaultError`. Only `getResponse()` is client-facing. Its message defaults
+to `safeMessage`. Missing mappings fall back to 500.
+
+`getLogLevelByStatus` and `getLogLevelByError` select the log level for a
+status or error. The package also exports the `Result` and `PromiseResult` types.

@@ -1,4 +1,5 @@
 import {
+  AdditionalVerificationNeededError,
   BadGatewayError,
   BadRequestError,
   ConflictError,
@@ -7,6 +8,7 @@ import {
   GoneError,
   InternalServerError,
   MethodNotAllowedError,
+  NotAcceptableError,
   NotFoundError,
   NotImplementedError,
   PaymentRequiredError,
@@ -30,10 +32,13 @@ export const httpStatusCodeToErrors: {
   [HttpStatus.INTERNAL_SERVER_ERROR]: InternalServerError,
   [HttpStatus.PAYMENT_REQUIRED]: PaymentRequiredError,
   [HttpStatus.METHOD_NOT_ALLOWED]: MethodNotAllowedError,
+  [HttpStatus.NOT_ACCEPTABLE]: NotAcceptableError,
   [HttpStatus.GONE]: GoneError,
   [HttpStatus.UNSUPPORTED_MEDIA_TYPE]: UnsupportedMediaTypeError,
   [HttpStatus.UNPROCESSABLE_ENTITY]: UnprocessableEntityError,
   [HttpStatus.TOO_MANY_REQUESTS]: TooManyRequestsError,
+  [AdditionalVerificationNeededError.defaultStatusCode]:
+    AdditionalVerificationNeededError,
   [HttpStatus.NOT_IMPLEMENTED]: NotImplementedError,
   [HttpStatus.BAD_GATEWAY]: BadGatewayError,
   [HttpStatus.SERVICE_UNAVAILABLE]: ServiceUnavailableError,

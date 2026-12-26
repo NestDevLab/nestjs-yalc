@@ -7,4 +7,4 @@ export * from './default.error.js';
 export * from './result.error.js';
 export * from './log-level.js';
 export type { Result, PromiseResult } from './result.types.js';
-export { toHttpError, type DomainErrorMapping } from './domain-http.js';
+export type { DomainErrorMapping } from './domain-http.js';

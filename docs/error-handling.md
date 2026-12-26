@@ -83,7 +83,7 @@ async getUserOrFail(id: string) {
       // safe payload for the HTTP response
       response: { message: 'User not found' },
       // optional: mask sensitive fields inside `data`
-      mask: ['data.userId'],
+      mask: ['userId'],
     });
   }
 
@@ -202,40 +202,33 @@ Keep the code-to-status map in the Nest adapter. A core can raise a
 
 ```ts
 import { YalcDomainError } from '@nestjs-yalc/errors/domain';
-import { toHttpError, type DomainErrorMapping } from '@nestjs-yalc/errors';
+import type { DomainErrorMapping } from '@nestjs-yalc/errors';
 import type { YalcEventService } from '@nestjs-yalc/event-manager';
 
 type Code = 'MISSING' | 'BUSY';
 const statuses = { MISSING: 404, BUSY: 429 } satisfies DomainErrorMapping<Code>;
 
-function asHttp(error: YalcDomainError<Code>) {
-  return toHttpError(error, statuses);
-}
-
 function report(error: YalcDomainError<Code>, events: YalcEventService): never {
-  throw events.errorFromDomain(error, statuses);
+  throw events.errorFromDomain(error, statuses, { mask: ['userId'] });
 }
 ```
 
-Choose one path per failure. Both return the matching HTTP error subclass
-and use only `safeMessage` for the client message. The normal response
-also includes the HTTP status and description. Keep diagnostics in `data`
-and `cause`. They can reach internal logs and event subscribers, so keep
-secrets out of them. Unsupported statuses fall back to `InternalServerError`.
+The service calls `errorHttp` with the domain code as the default event name.
+It logs once, emits once and returns the matching HTTP error for the adapter to
+throw. Missing codes and unsupported statuses fall back to
+`InternalServerError` (500).
 
-`toHttpError` constructs the exception with the normal default error event.
-The service uses the domain code as the event name and shares the logging
-and emission path of `errorHttp` with its injected logger and emitter. It
-returns the exception for the controller to throw.
+Send only `getResponse()` to the client. The message defaults to
+`safeMessage`. Any fields you add to `response` must also be safe to share.
+The domain error and its `data` stay internal. Mask paths are relative to
+`data` and do not redact the cause chain.
 
-The Errors package owns the default sink, the result types and the log
-level helpers. EventManager registers its current emitter on load, including
-later emitter replacements. Existing EventManager imports still work.
+The Errors root still loads EventManager indirectly through Logger.
+Use the lightweight `@nestjs-yalc/errors/domain` entry in the core.
 
-When using Errors 1.4 with EventManager, upgrade `@nestjs-yalc/event-manager`
-to `^1.4.0` and keep a single installed copy of `@nestjs-yalc/errors`.
-EventManager is an optional peer of Errors. Older versions do not register
-the sink, so their listeners miss default error events. Separate copies of
-Errors have separate sinks. Check the dependency tree with
-`npm ls @nestjs-yalc/errors @nestjs-yalc/event-manager`.
+Errors owns the global emitter, result types and log level helpers.
+EventManager re-exports them through its existing entry points. Upgrade
+both packages to 1.4 or later and keep a single installed copy of Errors. Older
+EventManager versions and separate copies of Errors have independent
+emitters. Check with `npm ls @nestjs-yalc/errors @nestjs-yalc/event-manager`.
 If your application relies on CrudGen initialization, import CrudGen explicitly.

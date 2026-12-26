@@ -197,7 +197,8 @@ function executeEvent<
     receivedData = { message: receivedData };
   }
 
-  if (mask) receivedData = maskDataInObject(receivedData, mask);
+  // Redaction writes to its input, which can be a frozen domain payload.
+  if (mask) receivedData = maskDataInObject(_.cloneDeep(receivedData), mask);
   const data: IDataInfo = { ...receivedData, eventName: formattedEventName };
 
   const optionalMessage = options?.logger ? options.message : undefined;
@@ -230,6 +231,7 @@ function executeEvent<
         errorInstance = new _errorClass(message, {
           eventName: formattedEventName,
           ...errorOptions,
+          data: mask ? receivedData : _data,
           eventEmitter: false,
           logger: false,
         }) as ReturnType<TOption>;
