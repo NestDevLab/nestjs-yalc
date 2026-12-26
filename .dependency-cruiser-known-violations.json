@@ -1,1092 +1,6 @@
 [
   {
     "type": "dependency",
-    "from": "crud-gen/src/api-graphql/crud-gen-args-gql.decorator.ts",
-    "to": "utils/src/returnValue.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/returnValue.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-crud-gen"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "crud-gen/src/api-graphql/crud-gen-gql.enum.ts",
-    "to": "utils/src/class.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/class.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-crud-gen"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "crud-gen/src/api-graphql/crud-gen-gql.type.ts",
-    "to": "utils/src/returnValue.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/returnValue.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-crud-gen"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "crud-gen/src/api-graphql/generic.resolver.ts",
-    "to": "data-loader/src/dataloader.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/data-loader/dataloader.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-crud-gen"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "crud-gen/src/api-graphql/generic.resolver.ts",
-    "to": "utils/src/class.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/class.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-crud-gen"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "crud-gen/src/api-graphql/generic.resolver.ts",
-    "to": "utils/src/nestjs/nest.decorator.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/nestjs/nest.decorator.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-crud-gen"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "crud-gen/src/api-graphql/generic.resolver.ts",
-    "to": "utils/src/returnValue.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/returnValue.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-crud-gen"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "crud-gen/src/api-rest/crud-gen-args-rest.decorator.ts",
-    "to": "utils/src/index.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/index.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-crud-gen"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "crud-gen/src/api-rest/crud-gen-rest.dto.ts",
-    "to": "field-middleware/src/class-transformer.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/field-middleware/class-transformer.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-crud-gen"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "crud-gen/src/api-rest/crud-gen-rest.interceptor.ts",
-    "to": "utils/src/object-mapper.interceptor.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/object-mapper.interceptor.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-crud-gen"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "crud-gen/src/api-rest/crud-gen-rest.interceptor.ts",
-    "to": "utils/src/simple-mapper.interceptor.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/simple-mapper.interceptor.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-crud-gen"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "crud-gen/src/crud-gen.args.ts",
-    "to": "utils/src/returnValue.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/returnValue.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-crud-gen"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "crud-gen/src/crud-gen.enum.ts",
-    "to": "utils/src/class.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/class.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-crud-gen"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "crud-gen/src/crud-gen.helpers.ts",
-    "to": "data-loader/src/index.ts",
-    "unresolvedTo": "@nestjs-yalc/data-loader/index.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-crud-gen"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "crud-gen/src/model-object/model-object.helper.ts",
-    "to": "utils/src/index.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/index.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-crud-gen"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "crud-gen/src/object.decorator.ts",
-    "to": "utils/src/class.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/class.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-crud-gen"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "crud-gen/src/projection/projection-graphql.ts",
-    "to": "utils/src/returnValue.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/returnValue.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-crud-gen"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "crud-gen/src/transformers.helpers.ts",
-    "to": "utils/src/object.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/object.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-crud-gen"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "crud-gen/src/typeorm/crud-gen-args.helpers.ts",
-    "to": "utils/src/date.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/date.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-crud-gen"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "crud-gen/src/typeorm/generic.service.ts",
-    "to": "utils/src/class.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/class.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-crud-gen"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "data-loader/src/dataloader.helper.ts",
-    "to": "crud-gen/src/crud-gen.enum.ts",
-    "unresolvedTo": "@nestjs-yalc/crud-gen/crud-gen.enum.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-data-loader"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "data-loader/src/dataloader.helper.ts",
-    "to": "crud-gen/src/crud-gen.helpers.ts",
-    "unresolvedTo": "@nestjs-yalc/crud-gen/crud-gen.helpers.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-data-loader"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "data-loader/src/dataloader.helper.ts",
-    "to": "crud-gen/src/event.enum.ts",
-    "unresolvedTo": "@nestjs-yalc/crud-gen/event.enum.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-data-loader"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "data-loader/src/dataloader.helper.ts",
-    "to": "crud-gen/src/typeorm/generic.service.ts",
-    "unresolvedTo": "@nestjs-yalc/crud-gen/typeorm/generic.service.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-data-loader"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "database/src/db-config-object.helper.ts",
-    "to": "utils/src/env.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/env.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-database"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "database/src/timestamp.entity.ts",
-    "to": "utils/src/returnValue.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/returnValue.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-database"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "database/src/typeorm.helpers.ts",
-    "to": "logger/src/index.ts",
-    "unresolvedTo": "@nestjs-yalc/logger",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-database"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "errors/src/default.error.ts",
-    "to": "event-manager/src/event.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/event-manager/event.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-errors"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "errors/src/default.error.ts",
-    "to": "event-manager/src/global-emitter.ts",
-    "unresolvedTo": "@nestjs-yalc/event-manager/global-emitter.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-errors"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "errors/src/default.error.ts",
-    "to": "logger/src/logger.factory.ts",
-    "unresolvedTo": "@nestjs-yalc/logger/logger.factory.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-errors"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "errors/src/default.error.ts",
-    "to": "logger/src/logger.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/logger/logger.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-errors"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "errors/src/default.error.ts",
-    "to": "utils/src/class.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/class.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-errors"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "errors/src/default.error.ts",
-    "to": "utils/src/http.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/http.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-errors"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "errors/src/default.error.ts",
-    "to": "utils/src/object.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/object.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-errors"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "errors/src/error.helper.ts",
-    "to": "utils/src/class.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/class.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-errors"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "errors/src/error.helper.ts",
-    "to": "utils/src/http.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/http.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-errors"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "errors/src/filters/http-exception.filter.ts",
-    "to": "crud-gen/src/entity.error.ts",
-    "unresolvedTo": "@nestjs-yalc/crud-gen/entity.error.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-errors"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "errors/src/filters/http-exception.filter.ts",
-    "to": "event-manager/src/event.helper.ts",
-    "unresolvedTo": "../../../event-manager/src/event.helper.js",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-errors"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "errors/src/filters/http-exception.filter.ts",
-    "to": "logger/src/logger.enum.ts",
-    "unresolvedTo": "@nestjs-yalc/logger/logger.enum.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-errors"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "errors/src/filters/validation-exception.filter.ts",
-    "to": "crud-gen/src/crud-gen.error.ts",
-    "unresolvedTo": "@nestjs-yalc/crud-gen/crud-gen.error.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-errors"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "errors/src/index.ts",
-    "to": "crud-gen/src/index.ts",
-    "unresolvedTo": "@nestjs-yalc/crud-gen",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "export"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-errors"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "event-manager/src/emitter.ts",
-    "to": "logger/src/logger.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/logger/logger.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-event-manager"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "event-manager/src/emitter.ts",
-    "to": "utils/src/promise.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/promise.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-event-manager"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "event-manager/src/event.helper.ts",
-    "to": "errors/src/error.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/errors/error.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-event-manager"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "event-manager/src/event.helper.ts",
-    "to": "logger/src/logger.enum.ts",
-    "unresolvedTo": "@nestjs-yalc/logger/logger.enum.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-event-manager"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "event-manager/src/event.helper.ts",
-    "to": "utils/src/class.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/class.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-event-manager"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "event-manager/src/event.module.ts",
-    "to": "logger/src/logger.factory.ts",
-    "unresolvedTo": "@nestjs-yalc/logger/logger.factory.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-event-manager"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "event-manager/src/event.module.ts",
-    "to": "utils/src/nestjs/nest.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/nestjs/nest.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-event-manager"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "event-manager/src/event.service.ts",
-    "to": "errors/src/default.error.ts",
-    "unresolvedTo": "@nestjs-yalc/errors/default.error.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-event-manager"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "event-manager/src/event.service.ts",
-    "to": "errors/src/error.class.ts",
-    "unresolvedTo": "@nestjs-yalc/errors/error.class.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-event-manager"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "event-manager/src/event.service.ts",
-    "to": "errors/src/http-status-code-to-errors.ts",
-    "unresolvedTo": "@nestjs-yalc/errors/http-status-code-to-errors.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-event-manager"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "event-manager/src/event.service.ts",
-    "to": "utils/src/class.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/class.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-event-manager"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "event-manager/src/event.ts",
-    "to": "errors/src/default.error.ts",
-    "unresolvedTo": "@nestjs-yalc/errors/default.error.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-event-manager"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "event-manager/src/event.ts",
-    "to": "logger/src/logger.enum.ts",
-    "unresolvedTo": "@nestjs-yalc/logger/logger.enum.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-event-manager"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "event-manager/src/event.ts",
-    "to": "logger/src/logger.factory.ts",
-    "unresolvedTo": "@nestjs-yalc/logger/logger.factory.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-event-manager"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "event-manager/src/event.ts",
-    "to": "logger/src/logger.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/logger/logger.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-event-manager"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "event-manager/src/event.ts",
-    "to": "utils/src/class.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/class.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-event-manager"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "event-manager/src/event.ts",
-    "to": "utils/src/object.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/object.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-event-manager"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "event-manager/src/event.ts",
-    "to": "utils/src/promise.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/promise.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-event-manager"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "field-middleware/src/typeorm-transformer.helper.ts",
-    "to": "utils/src/date.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/date.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-field-middleware"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "field-middleware/src/typeorm-transformer.helper.ts",
-    "to": "utils/src/enum.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/enum.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-field-middleware"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "logger/src/logger-abstract.service.ts",
-    "to": "event-manager/src/event.ts",
-    "unresolvedTo": "@nestjs-yalc/event-manager/event.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-logger"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "logger/src/logger-abstract.service.ts",
-    "to": "utils/src/plugin.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/plugin.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-logger"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "logger/src/logger-nest.service.ts",
-    "to": "utils/src/plugin.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/plugin.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-logger"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "logger/src/logger-pino.service.ts",
-    "to": "utils/src/promise.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/promise.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-logger"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "logger/src/logger.helper.ts",
-    "to": "utils/src/env.helper.ts",
-    "unresolvedTo": "@nestjs-yalc/utils/env.helper.js",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-logger"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "logger/src/typeorm-logger.ts",
-    "to": "utils/src/index.ts",
-    "unresolvedTo": "@nestjs-yalc/utils",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-logger"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "utils/src/validator-helper.ts",
-    "to": "errors/src/index.ts",
-    "unresolvedTo": "@nestjs-yalc/errors",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-webpack",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "dependency-cycle-of-utils"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "errors/src/filters/http-exception.filter.ts",
     "to": "event-manager/src/event.helper.ts",
     "unresolvedTo": "../../../event-manager/src/event.helper.js",
@@ -1127,6 +41,212 @@
     "rule": {
       "severity": "error",
       "name": "package-name-required-in-logger"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "data-loader/src/dataloader.helper.ts",
+    "to": "crud-gen/src/crud-gen.enum.ts",
+    "unresolvedTo": "@nestjs-yalc/crud-gen/crud-gen.enum.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-data-loader"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "data-loader/src/dataloader.helper.ts",
+    "to": "crud-gen/src/crud-gen.helpers.ts",
+    "unresolvedTo": "@nestjs-yalc/crud-gen/crud-gen.helpers.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-data-loader"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "data-loader/src/dataloader.helper.ts",
+    "to": "crud-gen/src/event.enum.ts",
+    "unresolvedTo": "@nestjs-yalc/crud-gen/event.enum.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-data-loader"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "data-loader/src/dataloader.helper.ts",
+    "to": "crud-gen/src/typeorm/generic.service.ts",
+    "unresolvedTo": "@nestjs-yalc/crud-gen/typeorm/generic.service.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-data-loader"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "errors/src/default.error.ts",
+    "to": "event-manager/src/event.helper.ts",
+    "unresolvedTo": "@nestjs-yalc/event-manager/event.helper.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-errors"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "errors/src/default.error.ts",
+    "to": "event-manager/src/global-emitter.ts",
+    "unresolvedTo": "@nestjs-yalc/event-manager/global-emitter.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-errors"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "errors/src/filters/http-exception.filter.ts",
+    "to": "crud-gen/src/entity.error.ts",
+    "unresolvedTo": "@nestjs-yalc/crud-gen/entity.error.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-errors"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "errors/src/filters/http-exception.filter.ts",
+    "to": "event-manager/src/event.helper.ts",
+    "unresolvedTo": "../../../event-manager/src/event.helper.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-errors"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "errors/src/filters/validation-exception.filter.ts",
+    "to": "crud-gen/src/crud-gen.error.ts",
+    "unresolvedTo": "@nestjs-yalc/crud-gen/crud-gen.error.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-errors"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "errors/src/index.ts",
+    "to": "crud-gen/src/index.ts",
+    "unresolvedTo": "@nestjs-yalc/crud-gen",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "export"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-errors"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "logger/src/logger-abstract.service.ts",
+    "to": "event-manager/src/event.ts",
+    "unresolvedTo": "@nestjs-yalc/event-manager/event.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-logger"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "logger/src/logger.service.ts",
+    "to": "app/src/app-config.service.ts",
+    "unresolvedTo": "@nestjs-yalc/app/app-config.service.js",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-logger"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "utils/src/validator-helper.ts",
+    "to": "errors/src/index.ts",
+    "unresolvedTo": "@nestjs-yalc/errors",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-webpack",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "package-order-of-utils"
     }
   },
   {

@@ -2,76 +2,88 @@ const { readFileSync } = require('node:fs');
 
 const manifest = (dir) =>
   JSON.parse(readFileSync(`${__dirname}/${dir}/package.json`, 'utf8'));
-const packages = manifest('.').workspaces.map((dir) => {
+
+// A package may import only the packages listed before it.
+const order = [
+  'types',
+  'types-extends',
+  'interfaces',
+  'jest/src/config',
+  'jest',
+  'utils',
+  'logger',
+  'graphql',
+  'errors',
+  'event-manager',
+  'field-middleware',
+  'database',
+  'data-loader',
+  'crud-gen',
+  'audit',
+  'auth',
+  'health',
+  'kafka',
+  'aws-helpers',
+  'app',
+  'api-strategy',
+  'observability',
+  'examples/omnikernel/module',
+];
+const missing = manifest('.').workspaces.filter((dir) => !order.includes(dir));
+if (missing.length) throw new Error(`Add to the package order: ${missing}`);
+
+const packages = order.map((dir) => {
   const { name, dependencies, peerDependencies } = manifest(dir);
+  const nested = order
+    .filter((other) => other.startsWith(`${dir}/`))
+    .map((other) => `(?!${other.slice(dir.length + 1)}/)`);
   return {
     dir,
     name,
-    dependencies: Object.keys({ ...dependencies, ...peerDependencies }),
+    files: `^${dir}/${nested.join('')}`,
+    declared: Object.keys({ ...dependencies, ...peerDependencies }),
   };
 });
-const directories = (matching) =>
-  `^(${matching.map(({ dir }) => dir).join('|')})/`;
-
-const dependsOn = (from, to, seen = new Set()) => {
-  if (seen.has(from)) return false;
-  seen.add(from);
-  const names = packages.find(({ name }) => name === from)?.dependencies ?? [];
-  return names.some((name) => name === to || dependsOn(name, to, seen));
-};
-
-const source = ({ dir }) => ({
-  path: `^${dir}/`,
-  pathNot: [
-    '(^|/)(__tests__|__mocks__)/',
-    '[.](spec|test)[.][cm]?[jt]sx?$',
-    ...packages
-      .filter((nested) => nested.dir.startsWith(`${dir}/`))
-      .map((nested) => `^${nested.dir}/`),
-  ],
-});
+const filesOf = (matching) => matching.map(({ files }) => files);
+const tests = ['(^|/)(__tests__|__mocks__)/', '[.](spec|test)[.][cm]?[jt]sx?$'];
 
 module.exports = {
-  forbidden: packages.flatMap((from) => {
-    const others = packages.filter(({ name }) => name !== from.name);
-    const outside = { pathNot: `^${from.dir}/` };
+  forbidden: packages.flatMap(({ dir, name, files, declared }, index) => {
+    const rule = (kind, comment, to) => ({
+      name: `${kind}-${dir}`,
+      severity: 'error',
+      comment,
+      from: { path: files, pathNot: tests },
+      to,
+    });
+    const undeclared = packages.filter(
+      (other) => other.name !== name && !declared.includes(other.name),
+    );
+    const later = packages.slice(index + 1);
     return [
-      {
-        name: `undeclared-dependency-of-${from.dir}`,
-        severity: 'error',
-        comment: 'Add the package to dependencies or peerDependencies.',
-        from: source(from),
-        to: {
-          ...outside,
-          path: directories(
-            others.filter(({ name }) => !from.dependencies.includes(name)),
-          ),
-        },
-      },
-      {
-        name: `dependency-cycle-of-${from.dir}`,
-        severity: 'error',
-        comment: 'The imported package already depends on this one.',
-        from: source(from),
-        to: {
-          ...outside,
-          path: directories(
-            others.filter(({ name }) => dependsOn(name, from.name)),
-          ),
-          preCompilationOnly: false,
-        },
-      },
-      {
-        name: `package-name-required-in-${from.dir}`,
-        severity: 'error',
-        comment: 'Import other packages as @nestjs-yalc/<package>.',
-        from: source(from),
-        to: {
-          ...outside,
-          path: directories(others),
+      rule(
+        'undeclared-dependency-of',
+        'Add the package to dependencies or peerDependencies.',
+        { path: filesOf(undeclared) },
+      ),
+      ...(later.length
+        ? [
+            rule(
+              'package-order-of',
+              'Import only packages listed earlier in the package order.',
+              { path: filesOf(later), preCompilationOnly: false },
+            ),
+          ]
+        : []),
+      rule(
+        'package-name-required-in',
+        'Import other packages as @nestjs-yalc/<package>.',
+        {
+          pathNot: files,
+          dependencyTypes: ['local'],
           dependencyTypesNot: ['aliased-webpack'],
         },
-      },
+      ),
     ];
   }),
   options: {
@@ -81,17 +93,5 @@ module.exports = {
     tsPreCompilationDeps: 'specify',
     tsConfig: { fileName: 'tsconfig.json' },
     webpackConfig: { fileName: '.dependency-cruiser-resolve.cjs' },
-    enhancedResolveOptions: {
-      extensions: [
-        '.ts',
-        '.tsx',
-        '.mts',
-        '.cts',
-        '.js',
-        '.mjs',
-        '.cjs',
-        '.d.ts',
-      ],
-    },
   },
 };
