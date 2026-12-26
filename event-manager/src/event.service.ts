@@ -252,7 +252,10 @@ export class YalcEventService<
   public errorFromDomain<C extends string>(
     error: YalcDomainError<C>,
     mapping: DomainErrorMapping<C>,
-    options?: Omit<TErrorOptions, 'data' | 'cause' | 'errorClass'>,
+    options?: Omit<
+      IErrorEventOptions<TFormatter>,
+      'data' | 'cause' | 'errorClass'
+    >,
   ): DefaultError {
     const { eventName = error.code, mask, ...eventOptions } = { ...options };
     const status = Object.hasOwn(mapping, error.code)
@@ -267,17 +270,18 @@ export class YalcEventService<
       message: options?.response?.message ?? error.safeMessage,
     };
     delete response.statusCode;
+    const httpOptions: IErrorEventOptions<TFormatter> = {
+      ...eventOptions,
+      errorClass: undefined,
+      cause: error,
+      data,
+      response,
+    };
 
     return this.errorHttp(
       [eventName] as Parameters<TFormatter>,
       status ?? InternalServerError.defaultStatusCode,
-      {
-        ...eventOptions,
-        errorClass: undefined,
-        cause: error,
-        data,
-        response,
-      } as TErrorOptions,
+      httpOptions as TErrorOptions,
     );
   }
 
