@@ -194,3 +194,24 @@ aliases, and rejects with a listener failure if any awaited listener fails.
 Explicit `event.await: false` opts out; object aliases select their own `await`.
 `*FromFn` methods wait for their callback, not for error event listeners.
 See [Event helper return values](./event-manager-event.md#return-values).
+
+## Mapping a domain error
+
+Raise `YalcDomainError` from `@nestjs-yalc/errors/domain` in the core. Keep the
+HTTP mapping in the Nest adapter.
+
+```ts
+import type { DomainErrorMapping } from '@nestjs-yalc/errors';
+
+const statuses = { MISSING: 404, BUSY: 429 } satisfies DomainErrorMapping<'MISSING' | 'BUSY'>;
+throw events.errorFromDomain(error, statuses, { mask: ['itemId'] });
+```
+
+The service logs and emits once by default, then returns the mapped error.
+Use [the domain helper options](./event-manager-service.md#error-methods)
+to control reporting. Send only `getResponse()` to the client.
+
+Errors owns the global emitter, result types and log level helpers.
+EventManager keeps its existing imports available. Upgrade both packages
+to 1.4 or later and use a single installed copy of Errors to share the emitter.
+Import CrudGen explicitly if your application relies on its initialization.

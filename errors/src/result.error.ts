@@ -1,5 +1,5 @@
 import { err, ok } from 'neverthrow';
-import { Result } from '../../event-manager/src/event-result.types.js';
+import type { Result } from './result.types.js';
 import { errorToDefaultError, IDefaultErrorOptions } from './default.error.js';
 
 export const tryCatch = <T>(

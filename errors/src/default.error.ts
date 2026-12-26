@@ -1,5 +1,5 @@
-import { getLogLevelByStatus } from '@nestjs-yalc/event-manager/event.helper.js';
-import { getYalcGlobalEventEmitter } from '@nestjs-yalc/event-manager/global-emitter.js';
+import { getLogLevelByStatus } from './log-level.js';
+import { getYalcGlobalEventEmitter } from './global-emitter.js';
 import type { ImprovedLoggerService } from '@nestjs-yalc/logger/logger-abstract.service.js';
 import { AppLoggerFactory } from '@nestjs-yalc/logger/logger.factory.js';
 import { maskDataInObject } from '@nestjs-yalc/logger/logger.helper.js';
@@ -389,7 +389,9 @@ export const DefaultErrorMixin = <
       if (description) this.description = description;
       if (eventName) this.eventName = eventName;
 
-      if (data) this.data = deepMergeWithoutArrayConcat(this.data ?? {}, data);
+      // Event construction can pass the same diagnostics twice, including opaque instances.
+      if (data && data !== this.data)
+        this.data = deepMergeWithoutArrayConcat(this.data ?? {}, data);
 
       if (stack) this.resolvedStack = stack;
 

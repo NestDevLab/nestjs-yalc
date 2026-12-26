@@ -13,7 +13,7 @@ import {
 import { FastifyReply as FResponse } from 'fastify';
 import { GqlError } from '@nestjs-yalc/graphql/plugins/gql.error.js';
 import { BaseExceptionFilter } from '@nestjs/core';
-import { getLogLevelByStatus } from '../../../event-manager/src/event.helper.js';
+import { getLogLevelByStatus } from '../log-level.js';
 import { LogLevelEnum } from '@nestjs-yalc/logger/logger.enum.js';
 import { type ImprovedLoggerService } from '@nestjs-yalc/logger/logger-abstract.service.js';
 

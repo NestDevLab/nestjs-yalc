@@ -54,8 +54,18 @@ General helpers:
 
 HTTP-specific helpers:
 
+- `errorFromDomain(error, mapping, options?)` maps a `YalcDomainError` through `errorHttp` and returns a `DefaultError` synchronously. A missing code or unsupported status maps to 500. Use `throw events.errorFromDomain(error, { MISSING: 404 })` in the Nest adapter.
 - `errorHttp(eventName, code, options?)`: map an HTTP status to a corresponding error class (fallback `InternalServerError`) and apply the appropriate logger level.
 - Dedicated methods for common statuses (each with `*Result` and `*FromFn` variants): `errorBadRequest`, `errorUnauthorized`, `errorPaymentRequired`, `errorForbidden`, `errorNotFound`, `errorMethodNotAllowed`, `errorNotAcceptable`, `errorConflict`, `errorGone`, `errorUnsupportedMediaType`, `errorUnprocessableEntity`, `errorTooManyRequests`, `errorInternalServerError`, `errorNotImplemented`, `errorBadGateway`, `errorServiceUnavailable`, `errorGatewayTimeout`.
+
+The mapping looks up own properties and selects the HTTP class and status.
+The domain error supplies the cause and diagnostic data. With `mask`, the
+adapter JSON-serializes the domain data before redacting diagnostic paths.
+Nested causes are outside the scope of `mask`. The event name defaults to the
+domain code and is passed as one argument to the formatter. Like other HTTP
+helpers, this helper accepts an explicit `response.message` in place of
+`safeMessage`. Additional response fields must be client-safe. The returned
+body uses the mapped status code.
 
 HTTP helpers select the matching error class and apply the status-derived log level
 (500+ → error, 429 → warn, otherwise → log), including when a logger level is

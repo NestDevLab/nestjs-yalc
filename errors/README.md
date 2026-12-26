@@ -40,4 +40,9 @@ throw new BadRequestError('user.invalidEmail', {
 
 `@nestjs-yalc/errors/domain` re-exports `YalcDomainError` and `isYalcDomainError`
 from `@nestjs-yalc/interfaces/domain-error` without loading the HTTP error classes.
-Map known codes to HTTP errors through `YalcEventService` at the Nest boundary.
+Keep the HTTP mapping in the Nest adapter and pass it to
+`YalcEventService.errorFromDomain`. See the
+[domain mapping example](../docs/error-handling.md#mapping-a-domain-error).
+
+Errors also provides `getLogLevelByStatus`, `getLogLevelByError`, `Result`,
+`PromiseResult` and the shared global event emitter.
