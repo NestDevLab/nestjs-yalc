@@ -33,11 +33,13 @@
         "interfaces/*",
         "logger/*",
         "observability/*",
-        "utils/*"
+        "utils/*",
+        "package.json",
+        "package-lock.json"
       ],
       "accepted_reasons": {
-        "no-runtime-change": "Only tests, comments, docs or types changed; the emitted JavaScript is identical.",
-        "not-reachable": "No REST route can reach the changed code; the explanation names the callers checked."
+        "no-runtime-change": "Only tests, comments, docs, types, workspace versions or changelogs changed; the emitted JavaScript and the third-party dependencies are identical.",
+        "not-reachable": "No REST route can reach the changed code or dependency; the explanation names the callers checked."
       }
     },
     "graphql": {
@@ -55,11 +57,13 @@
         "interfaces/*",
         "logger/*",
         "observability/*",
-        "utils/*"
+        "utils/*",
+        "package.json",
+        "package-lock.json"
       ],
       "accepted_reasons": {
-        "no-runtime-change": "Only tests, comments, docs or types changed; the emitted JavaScript is identical.",
-        "not-reachable": "No GraphQL operation can reach the changed code; the explanation names the callers checked."
+        "no-runtime-change": "Only tests, comments, docs, types, workspace versions or changelogs changed; the emitted JavaScript and the third-party dependencies are identical.",
+        "not-reachable": "No GraphQL operation can reach the changed code or dependency; the explanation names the callers checked."
       }
     },
     "repository-gates": {
@@ -77,10 +81,14 @@
         "eslint.config.*",
         ".eslintrc*",
         "package.json",
-        "test/*"
+        "test/*",
+        "package-lock.json",
+        "examples/*/test/*",
+        "examples/*.y*ml"
       ],
       "accepted_reasons": {
-        "template-text-only": "Only the wording of an issue or pull request template changed; no workflow, action, script, configuration or contract did."
+        "text-only": "Only Markdown or comments that no tool reads changed, templates included; directives such as eslint-disable or @ts-ignore do not qualify.",
+        "dependency-only": "Only dependency or workspace versions and their changelogs changed, no script or setting; the explanation names the changed packages and, for each, the check on this head that exercised it."
       }
     },
     "package-consumer": {
@@ -95,7 +103,8 @@
         "scripts/*local-package-dist.mjs"
       ],
       "accepted_reasons": {
-        "not-published": "Only files excluded from every published package changed; the explanation shows the packed file list."
+        "not-published": "Only files excluded from every published package changed; the explanation shows the packed file list.",
+        "release-metadata": "The emitted packages differ only in their own version and changelog; the explanation shows the comparison with the previous build."
       }
     }
   }
