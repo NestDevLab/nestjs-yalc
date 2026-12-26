@@ -29,3 +29,24 @@ function normalizePaging(params: IPagingParams) {
   };
 }
 ```
+
+## Domain errors
+
+Import the dedicated entry to keep Nest types out of a core's declarations.
+
+```ts
+import { YalcDomainError } from '@nestjs-yalc/interfaces/domain-error';
+
+throw new YalcDomainError('item_missing', 'Item unavailable', {
+  data: { itemId },
+  cause,
+});
+```
+
+Use `isYalcDomainError` to narrow caught errors from the same package instance.
+Only expose the mapped code and safe message. Keep `data` and `cause` internal.
+
+The domain error guard recognizes errors from duplicate installations in the
+same realm via a non-enumerable `Symbol.for('yalc.domain-error')` brand.
+Local subclasses still support `instanceof`. The brand is a convention, not a
+trust boundary. Validate external data separately.

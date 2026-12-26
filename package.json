@@ -12,7 +12,10 @@
   },
   "homepage": "https://github.com/NestDevLab/nestjs-yalc#readme",
   "scripts": {
-    "ci:checks": "npm run lint && npm run docs:packages:check && npm run build && npm run test:crud-gen:local-package && npm run test:cov && npm run test:e2e",
+    "ci:checks": "npm run lint && npm run docs:packages:check && npm run build && npm run test:package-graph && npm run check:package-graph && npm run test:crud-gen:local-package && npm run test:cov && npm run test:e2e",
+    "test:package-graph": "node --experimental-import-meta-resolve --test --experimental-test-coverage --test-coverage-include='scripts/package-*.mjs' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 test/package-graph.test.mjs",
+    "check:package-graph": "node --experimental-import-meta-resolve scripts/check-package-graph.mjs",
+    "update:package-exports": "npm run check:package-graph -- --update-exports",
     "prebuild": "node ./scripts/clean-dist.mjs",
     "build": "tsc --project ./tsconfig.json && npm --prefix ./examples/omnikernel/module run build",
     "postbuild": "node ./build-dist.mjs && node ./scripts/materialize-local-package-dist.mjs",

@@ -109,6 +109,7 @@
         "./interfaces/src/index.ts"
       ],
       "@nestjs-yalc/interfaces/*": [
+        "./interfaces/src/*.ts",
         "./interfaces/src/*"
       ],
       "@nestjs-yalc/logger": [

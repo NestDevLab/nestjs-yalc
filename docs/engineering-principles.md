@@ -13,23 +13,65 @@ plan it. Do not merge known design debt with a promise to fix it later.
 
 ## Principles
 
-1. **Keep the intent, improve the code.** A package is defined by its purpose. Its implementation can
-   always be improved. When a package fits by purpose but falls short in code, improve it.
-2. **Ask whether it can be generalized.** Split a feature into its components and ask for each one.
-   If yes, it belongs in the framework. If no, it stays in the application.
-3. **Reuse first.** Look for an existing package before writing code. If it lacks something, add it
-   there. Never build a second version beside it.
-4. **Describe once, derive the rest.** One definition produces the API, validation and storage mapping.
-   Use CrudGen for CRUD-shaped resources and lists. Write commands by hand when they carry rules.
-5. **Depend on contracts, not internals.** Modules talk through small interfaces and strategies.
-6. **Keep the core independent.** Business rules do not import HTTP, a database driver or a queue.
-   Rules live in one place; adapters only read and write.
-7. **Pay only for what you import.** Package dependencies have one direction and no cycles. Optional
-   capabilities have their own entry point and optional peer dependencies.
-8. **Keep the simple case simple.** A small application must not carry the setup of a large one.
-9. **Make behaviour observable.** Use the shared structured errors, events and logs.
-10. **Protect existing users.** Published entry points keep working. A breaking change needs a
-    migration path and a changeset.
+The [review contract](../.github/review-contract.json) asks one question for each principle. This section
+explains what a good answer looks like. The name in parentheses is the key in the contract.
+
+### Use the right solution (`right-solution`)
+
+- **Reuse first.** Look for an existing solution in Nest, Apollo, a standard tool or YALC before writing
+  code. Check the installed version. If a YALC package lacks something, add it there. Never build a
+  second version beside it.
+- **Keep the intent, improve the code.** A package is defined by its purpose. Its implementation can
+  always be improved. When a package fits by purpose but falls short in code, improve it.
+- "Too heavy" or "does not fit" needs a measurement or a source reference.
+
+### Write each rule once (`one-rule-one-place`)
+
+- **Ask whether it can be generalized.** Split a feature into its components and ask for each one.
+  If yes, it belongs in the framework. If no, it stays in the application.
+- **Describe once, derive the rest.** One definition produces the API, validation and storage mapping.
+  Use CrudGen for CRUD-shaped resources and lists. Write commands by hand when they carry rules.
+- **DRY** applies to rules and knowledge. Similar-looking code with different reasons to change can stay
+  separate. Example: [`getLogLevelByStatus`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/event-manager/src/event.helper.ts#L8-L24) sets the policy for [`errorHttp`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/event-manager/src/event.service.ts#L252-L265) and [`HttpExceptionFilter.catch`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/errors/src/filters/http-exception.filter.ts#L87-L95).
+
+### Build the smallest complete version (`smallest-version`)
+
+- **Keep the simple case simple.** A small application must not carry the setup of a large one.
+- **KISS and YAGNI.** Build what a real consumer needs. Generalize the contract, and leave out options nobody uses yet. Example: [`filterHeaders`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/api-strategy/src/header-whitelist.helper.ts#L3-L12) takes just headers and an allowlist for [`NestLocalCallStrategy`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/api-strategy/src/strategies/nest-local-call.strategy.ts#L52-L55) and [`NestHttpCallStrategy`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/api-strategy/src/strategies/nest-http-call.strategy.ts#L40-L43).
+- Small means nothing unused. It does not mean a shortcut that leaves part of the problem unsolved.
+
+### Keep boundaries clean (`clean-boundaries`)
+
+- **Depend on contracts, not internals.** Modules talk through small interfaces and strategies. A consumer
+  depends only on the methods it calls. Example: [`runGenericProbe`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/health/src/probes.ts#L472-L482) needs only [`CredentialResolver.resolve`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/health/src/types.ts#L83-L85).
+- **Keep the core independent.** Business rules do not import HTTP, a database driver or a queue. The core
+  defines the port it needs; adapters implement it and only read and write. Example: [`createAuthCore`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/auth/src/core/auth-core.ts#L62-L90) accepts a store [supplied by `harness`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/test/auth/session-core/fixtures/fixtures.mjs#L56-L85).
+- **Pay only for what you import.** Package dependencies have one direction and no cycles. Optional
+  capabilities have their own entry point and optional peer dependencies. See
+  [Package dependencies and exports](./package-graph.md).
+
+### Fail safely (`safe-failure`)
+
+- **Answer the caller.** Every failure ends in a response that contains only what the client may see.
+- **Make behaviour observable.** Use the shared structured errors, events and logs, so the operator can
+  find the cause that the client does not see.
+- **Fail fast and fail closed.** Reject invalid input at the boundary. When a permission is uncertain, deny it. Example: [`authorize`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/auth/src/directory/directory-core.ts#L284-L306) rejects missing, malformed or denied grants.
+
+### Prove it with tests (`tests-that-prove-it`)
+
+- Test normal use first: one person doing several things at once must not see errors.
+- Run concurrency and load tests with a clock that advances.
+- Test a database adapter on the real database, including a process killed around commit.
+- Every implementation of a contract passes the same conformance suite. Check that the suite rejects
+  deliberately broken implementations. Example: [`IHttpCallStrategy` status policy tests](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/api-strategy/src/__tests__/transport-reliability.spec.ts#L106-L124) apply the same expectations to local and HTTP calls with an explicit policy.
+- Declare every disabled test, lowered threshold and new exception in the pull request.
+
+### Protect the people who use it (`consumers`)
+
+- **Protect existing users.** Published entry points keep working. A breaking change needs a
+  migration path and a changeset.
+- Test the design against at least three different consumers, including the simplest one.
+- Documentation describes what the code does today.
 
 ## Use the framework itself
 
@@ -39,7 +81,7 @@ the framework. Do not write a parallel mechanism.
 | Need | Use | Never |
 | --- | --- | --- |
 | Logs, events and HTTP-aware errors | [`event-manager` (`EventModule`)](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/event-manager/src/event.module.ts#L63-L81) ([`YalcEventService`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/event-manager/src/event.service.ts#L102-L126)) with [`logger` (`ImprovedLoggerService`)](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/logger/src/logger-abstract.service.ts#L53-L62) | `console`, another logger or a separate event bus |
-| Typed errors | `errors`. Cores raise `YalcDomainError` and the Nest adapter maps it through `YalcEventService`. `YalcDomainError` is introduced by a pending PR. See [`BadRequestError`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/errors/src/error.class.ts#L76-L81) for an existing typed HTTP error. | A private error hierarchy or raw Nest exceptions |
+| Typed errors | `errors`. Cores raise [`YalcDomainError`](https://github.com/NestDevLab/nestjs-yalc/blob/fb4b8421148ab50dd58f0be0e909b7530387edb7/interfaces/src/domain-error.ts#L3-L16) and only the Nest adapter maps it through `YalcEventService`. See [`BadRequestError`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/errors/src/error.class.ts#L76-L81) for an existing typed HTTP error. | A private error hierarchy, or a raw Nest exception where `YalcEventService` has a helper |
 | Create, read, update, delete and lists | [`crud-gen` (`CrudGenResourceFactory`)](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/crud-gen/src/crud-gen-resource.factory.ts#L155-L222), for [REST and GraphQL from one model in `phonesResource`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/examples/skeleton/app/apps/skeleton-app/src/phones/phones.resource.ts#L11-L37) | Handwritten CRUD controllers, resolvers or services |
 | Business actions, such as assigning a role | One operation key and shared schemas, following [GraphQL and REST parity](./api-naming-conventions.md#4-11-parity-between-graphql-and-rest) and [shared contract requirements](./api-naming-conventions.md#5-shared-contract-requirements) | A generated update that skips the rules, or a custom API style |
 | Calls and events between modules | `api-strategy` tokens from [`ApiCallStrategySelectorProvider` and `EventStrategySelectorProvider`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/api-strategy/src/strategy-selector.provider.ts#L93-L103), with [`NestLocalEventStrategy`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/api-strategy/src/strategies/nest-local-event.strategy.ts#L5-L17) or [`RabbitMqEventStrategy`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/api-strategy/src/strategies/rabbitmq-event.strategy.ts#L31-L55) | Injecting another module's providers |
@@ -53,20 +95,14 @@ exception: its adapter connects it to these components, and that adapter ships w
 
 ## Code design
 
-Use these principles to judge a design. When two of them pull apart, choose the version that is easier
+These principles complete the ones above. When two of them pull apart, choose the version that is easier
 to read and change, and give the reason in the pull request.
 
 | Principle | What it means here | Example |
 | --- | --- | --- |
 | Single responsibility | A module has one reason to change. Rules, storage, transport and wiring live in separate files. | [`transitionCheck`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/health/src/state-machine.ts#L17-L27) handles state transitions separately from persistence in [`HealthMonitorService.record`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/health/src/monitor.ts#L82-L104). |
 | Open/closed | Add behaviour with a new strategy, adapter or plugin. Do not add a branch for one consumer to shared code. | Register a token in [`StrategySelectorProviderOptions`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/api-strategy/src/strategy-selector.provider.ts#L20-L26) without changing [`StrategySelectorProvider`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/api-strategy/src/strategy-selector.provider.ts#L33-L73). |
-| Liskov substitution | Every implementation of a contract passes the same conformance suite: memory, PostgreSQL, local or HTTP. | [`IHttpCallStrategy` status policy tests](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/api-strategy/src/__tests__/transport-reliability.spec.ts#L106-L124) apply the same expectations to local and HTTP calls with an explicit policy. |
-| Interface segregation | Keep ports small. A consumer depends only on the methods it calls. | [`runGenericProbe`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/health/src/probes.ts#L472-L482) needs only [`CredentialResolver.resolve`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/health/src/types.ts#L83-L85). |
-| Dependency inversion | The core defines the port it needs. Adapters implement it, and the application wires them together. | [`createAuthCore`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/auth/src/core/auth-core.ts#L62-L90) accepts a store [supplied by `harness`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/test/auth/session-core/fixtures/fixtures.mjs#L56-L85). |
-| DRY | Each rule or piece of knowledge has one source. Similar-looking code with different reasons to change can stay separate. | [`getLogLevelByStatus`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/event-manager/src/event.helper.ts#L8-L24) sets the policy for [`errorHttp`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/event-manager/src/event.service.ts#L252-L265) and [`HttpExceptionFilter.catch`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/errors/src/filters/http-exception.filter.ts#L87-L95). |
-| KISS and YAGNI | Build what a real consumer needs. Generalize the contract, and leave out options nobody uses yet. | [`filterHeaders`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/api-strategy/src/header-whitelist.helper.ts#L3-L12) takes just headers and an allowlist for [`NestLocalCallStrategy`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/api-strategy/src/strategies/nest-local-call.strategy.ts#L52-L55) and [`NestHttpCallStrategy`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/api-strategy/src/strategies/nest-http-call.strategy.ts#L40-L43). |
 | Composition over inheritance | Combine small parts. Use a base class only for a stable shared algorithm. | [`FallbackCallStrategy`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/api-strategy/src/strategies/fallback-call.strategy.ts#L42-L60) tries the supplied strategies in order. |
-| Fail fast and fail closed | Reject invalid input at the boundary. When a permission is uncertain, deny it. | [`authorize`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/auth/src/directory/directory-core.ts#L284-L306) rejects missing, malformed or denied grants. |
 | Immutability by default | Do not change inputs or shared state. Return new values. | [`transitionCheck`](https://github.com/NestDevLab/nestjs-yalc/blob/82d34e2ac1681622d96c8650d7534c3c60224a46/health/src/state-machine.ts#L17-L22) copies the state and filters transitions into a new array. |
 
 ## Design patterns
@@ -92,36 +128,8 @@ its name.
 
 ## Before writing code
 
-- State the intent in a few plain sentences.
-- Test the design against at least three different consumers, including the simplest one.
-- Fill in the yalc reuse table in the [pull request template](../.github/pull_request_template.md).
+State the intent in a few plain sentences, then fill in the YALC reuse table in the
+[pull request template](../.github/pull_request_template.md).
 
-| Component | Used? | Reason and evidence (`file:line`) |
-| --- | --- | --- |
-
-"Too heavy" or "does not fit" needs a measurement or a source reference. If the cause is a limit of
-the package, the next step is to improve that package.
-
-## Proof
-
-- Test normal use first: one person doing several things at once must not see errors.
-- Run concurrency and load tests with a clock that advances.
-- Test a database adapter on the real database, including a process killed around commit.
-- Check that a contract suite rejects deliberately broken implementations.
-- An independent reviewer checks the exact commit that will be merged, including the reuse table.
-
-## What is enforced
-
-| Rule | Check |
-| --- | --- |
-| Lint and build | On pull requests, [libs.yml](../.github/workflows/libs.yml) runs `npm run lint:no-fix` with zero warnings allowed and `npm run build`. |
-| Coverage thresholds | The same workflow runs `npm run test:cov`. [Jest](../jest.config.ts) defaults to 100% for branches, functions, lines and statements, with per-project overrides. |
-| Example applications | On pull requests, [examples.yml](../.github/workflows/examples.yml) tests Skeleton, OmniKernel and Task end to end, including separate Task jobs for RabbitMQ and observability. |
-| Full framework checks | [npm-publish.yml](../.github/workflows/npm-publish.yml) runs [`npm run ci:checks`](../package.json) on matching pushes to `dev`, published releases and manual runs. It checks lint, package documentation data, the build, local CrudGen consumers, coverage and example applications. |
-| Public package validation | The same publication workflow runs `pack:dry-run`, `publish:dry-run` and [tarball consumer smoke tests](../scripts/smoke-public-packages.mjs). |
-| Merge into `dev` | Branch protection requires an up-to-date branch, the three library and five example checks, one independent approval after the latest push and resolved review conversations. Stale approvals are dismissed. GitHub does not enforce these branch rules for administrators. |
-
-The full `npm run ci:checks` suite is required on the reviewed commit before merge.
-The pull request workflows run only part of that suite. Record the full result in the pull request.
-
-A rule that can be checked by a script should move into this table.
+[Development quality policy](./development-quality.md) describes the required evidence, the independent
+review and the automated checks.
